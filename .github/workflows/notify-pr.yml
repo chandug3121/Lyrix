@@ -1,0 +1,56 @@
+name: notify-pr
+
+# Sends the PR link to Anushu's phone when a pull request is opened.
+# Set up once in Settings -> Secrets and variables -> Actions:
+#   WhatsApp (CallMeBot): WHATSAPP_PHONE (e.g. +91XXXXXXXXXX), CALLMEBOT_APIKEY
+#   Telegram (optional):  TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+# A channel whose secrets are missing is skipped.
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build message
+        id: msg
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          URL: ${{ github.event.pull_request.html_url }}
+          REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "text<<EOF"
+            printf 'LyriX: new pull request\n%s\n%s\n(%s)\n' "$TITLE" "$URL" "$REPO"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: WhatsApp (CallMeBot)
+        env:
+          PHONE: ${{ secrets.WHATSAPP_PHONE }}
+          APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
+          TEXT: ${{ steps.msg.outputs.text }}
+        if: env.PHONE != '' && env.APIKEY != ''
+        run: |
+          curl -fsS --get "https://api.callmebot.com/whatsapp.php" \
+            --data-urlencode "phone=$PHONE" \
+            --data-urlencode "text=$TEXT" \
+            --data-urlencode "apikey=$APIKEY" > /dev/null
+          echo "WhatsApp message sent"
+
+      - name: Telegram
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEXT: ${{ steps.msg.outputs.text }}
+        if: env.TOKEN != '' && env.CHAT_ID != ''
+        run: |
+          curl -fsS "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=$CHAT_ID" \
+            --data-urlencode "text=$TEXT" > /dev/null
+          echo "Telegram message sent"
