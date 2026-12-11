@@ -1,0 +1,9 @@
+[project]
+name = "lyrix"
+version = "0.1.0"
+description = "Telugu parody songs in the original singer's voice"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
