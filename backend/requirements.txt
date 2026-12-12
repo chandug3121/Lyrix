@@ -1,0 +1,5 @@
+# Core (CPU-only parts; enough to run the tests)
+numpy>=1.26
+pydantic>=2.6
+pydantic-settings>=2.2
+pytest>=8.0

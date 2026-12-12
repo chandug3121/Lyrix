@@ -1,0 +1,49 @@
+"""Runtime settings, read from environment variables prefixed with ``LYRIX_``."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="LYRIX_", env_file=".env", extra="ignore")
+
+    data_dir: Path = Path("./data")
+    device: Literal["cuda", "cpu"] = "cuda"
+
+    # Input limits
+    max_song_seconds: int = Field(300, ge=10, le=900)
+    max_upload_mb: int = Field(50, ge=1, le=500)
+
+    # Engines
+    tts_engine: Literal["edge", "mms"] = "edge"
+    seedvc_steps: int = Field(25, ge=4, le=100)
+
+    # Housekeeping
+    retention_hours: int = Field(24, ge=1)
+
+    @property
+    def songs_dir(self) -> Path:
+        return self.data_dir / "songs"
+
+    @property
+    def parodies_dir(self) -> Path:
+        return self.data_dir / "parodies"
+
+    @property
+    def database_url(self) -> str:
+        return f"sqlite:///{self.data_dir / 'lyrix.db'}"
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
