@@ -4,7 +4,7 @@ One item per day, each delivered as a pull request with tests.
 Full design: see the design doc linked in the README.
 
 - [x] Day 1: Project skeleton, config, domain value objects, errors, lyric alignment (`LyricAligner`), auto guide voice from singer pitch
-- [ ] Day 2: Audio I/O (`AudioClip` load/save via ffmpeg), `FetchStage` (upload + YouTube via yt-dlp, size/length limits)
+- [x] Day 2: Audio I/O (`AudioClip` load/save via ffmpeg), `FetchStage` (upload + YouTube via yt-dlp, size/length limits)
 - [ ] Day 3: `Separator` interface + `DemucsSeparator` (lazy import) + centre-cancel fallback; `AnalyseStage` (phrase detection, WORLD melody, reference clip pick)
 - [ ] Day 4: `TtsEngine` interface + `EdgeTts` + `MmsTts`; `WorldRetuner`; `GuideStage` (voice picked by `GuideVoice.from_melody`)
 - [ ] Day 5: `VoiceConverter` interface + `SeedVcConverter` (subprocess or in-process, converts only sung phrases) + `ModelRegistry`

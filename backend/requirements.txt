@@ -3,3 +3,6 @@ numpy>=1.26
 pydantic>=2.6
 pydantic-settings>=2.2
 pytest>=8.0
+
+# Song fetching (pure Python; imported lazily, never used by the tests)
+yt-dlp>=2024.12.0
