@@ -30,6 +30,30 @@ class FfmpegRunner(Protocol):
         """Run ffmpeg with ``args`` (without the binary) and return stdout."""
 
 
+def rms(samples: np.ndarray) -> float:
+    """Root-mean-square level of any array of samples (0.0 when empty)."""
+    x = np.asarray(samples, dtype=np.float64)
+    return float(np.sqrt(np.mean(x**2))) if x.size else 0.0
+
+
+def resample(samples: np.ndarray, sr_in: int, sr_out: int) -> np.ndarray:
+    """Linear-interpolation resampler along axis 0.
+
+    Good enough for analysis and for feeding models that want another rate;
+    final mixes never go through it.
+    """
+    x = np.asarray(samples)
+    if sr_in == sr_out or x.shape[0] == 0:
+        return x.astype(np.float32, copy=False)
+    n_out = max(1, int(round(x.shape[0] * sr_out / sr_in)))
+    t_out = np.linspace(0, x.shape[0] - 1, n_out)
+    t_in = np.arange(x.shape[0])
+    if x.ndim == 1:
+        return np.interp(t_out, t_in, x).astype(np.float32)
+    cols = [np.interp(t_out, t_in, x[:, c]) for c in range(x.shape[1])]
+    return np.stack(cols, axis=1).astype(np.float32)
+
+
 def find_ffmpeg() -> str:
     path = shutil.which("ffmpeg")
     if not path:
