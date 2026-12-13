@@ -20,6 +20,10 @@ class FetchError(LyrixError):
     user_message = "Couldn't get that song."
 
 
+class AudioError(LyrixError):
+    user_message = "We couldn't read that audio."
+
+
 class SeparationError(LyrixError):
     user_message = "Couldn't split the vocals. Try a shorter song."
 

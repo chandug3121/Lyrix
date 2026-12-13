@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 
 import numpy as np
 
@@ -36,6 +37,19 @@ class AudioClip:
     @property
     def duration(self) -> float:
         return self.frames / self.sr
+
+    @classmethod
+    def load(cls, path: str | Path, sr: int | None = None, channels: int | None = None) -> "AudioClip":
+        """Decode a file with ffmpeg (44.1 kHz stereo unless told otherwise)."""
+        from .. import audio
+
+        return audio.load_audio(path, sr or audio.SAMPLE_RATE, channels or audio.CHANNELS)
+
+    def save(self, path: str | Path, tags: dict[str, str] | None = None) -> Path:
+        """Encode with ffmpeg; the extension picks the format (.wav, .mp3)."""
+        from .. import audio
+
+        return audio.save_audio(self, path, tags=tags)
 
     def mono(self) -> "AudioClip":
         return AudioClip(self.samples.mean(axis=1), self.sr)
