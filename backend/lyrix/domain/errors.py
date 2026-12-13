@@ -28,6 +28,10 @@ class SeparationError(LyrixError):
     user_message = "Couldn't split the vocals. Try a shorter song."
 
 
+class AnalysisError(LyrixError):
+    user_message = "We couldn't hear any singing in this song."
+
+
 class AlignmentError(LyrixError):
     user_message = "Couldn't match your lyrics to the song."
 
