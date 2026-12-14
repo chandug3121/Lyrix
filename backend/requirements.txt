@@ -6,3 +6,6 @@ pytest>=8.0
 
 # Song fetching (pure Python; imported lazily, never used by the tests)
 yt-dlp>=2024.12.0
+
+# Telugu TTS for the guide vocal (pure Python; imported lazily, never used by the tests)
+edge-tts>=6.1
