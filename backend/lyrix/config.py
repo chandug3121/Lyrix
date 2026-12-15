@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     # Engines
     tts_engine: Literal["edge", "mms"] = "edge"
     seedvc_steps: int = Field(25, ge=4, le=100)
+    seedvc_dir: Path | None = None  # a checkout of github.com/Plachtaa/seed-vc
+    seedvc_mode: Literal["inprocess", "subprocess"] = "inprocess"
+    seedvc_python: str | None = None  # interpreter for subprocess mode (its own venv)
+    seedvc_cfg_rate: float = Field(0.7, ge=0.0, le=1.0)
+    seedvc_fp16: bool = True
+    seedvc_timeout: int = Field(600, ge=30)
 
     # Housekeeping
     retention_hours: int = Field(24, ge=1)

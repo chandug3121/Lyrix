@@ -3,7 +3,7 @@
 * ``Separator`` is the interface the pipeline talks to.
 * ``DemucsSeparator`` runs Meta's open-source Demucs (``htdemucs``) in
   process. torch and demucs are imported lazily and the model is loaded
-  once, then reused for every song (``ModelRegistry`` will own it later).
+  once, then reused for every song (``ModelRegistry`` owns it).
 * ``CentreCancelSeparator`` is the dependency-free fallback. Lead vocals
   are usually mixed dead centre, so the side signal (left minus right)
   is almost vocal-free; the centred low end (bass, kick) is added back
