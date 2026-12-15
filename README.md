@@ -31,6 +31,22 @@ pip install -r requirements.txt
 python -m pytest -q
 ```
 
+### Seed-VC (singer's voice)
+
+LyriX runs Seed-VC from a local checkout of https://github.com/Plachtaa/seed-vc (install its own requirements, which bring torch). Point LyriX at it with environment variables:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LYRIX_SEEDVC_DIR` | (none) | Path to the Seed-VC checkout |
+| `LYRIX_SEEDVC_MODE` | `inprocess` | `inprocess` keeps the model on the GPU between songs; `subprocess` runs `inference.py` each time (slower, isolates crashes) |
+| `LYRIX_SEEDVC_PYTHON` | current Python | Interpreter for `subprocess` mode, e.g. Seed-VC's own venv |
+| `LYRIX_SEEDVC_STEPS` | `25` | Diffusion steps: fewer is faster, more is cleaner |
+| `LYRIX_SEEDVC_CFG_RATE` | `0.7` | Seed-VC inference CFG rate |
+| `LYRIX_SEEDVC_FP16` | `true` | Half precision on the GPU |
+| `LYRIX_SEEDVC_TIMEOUT` | `600` | Seconds before a subprocess conversion is stopped |
+
+Only the sung lines are converted (padded and joined into stretches of at most 30 s), so silence between lines costs nothing.
+
 ## Responsible use
 
 LyriX is for personal parody and fun. Downloading from YouTube may break YouTube's Terms of Service, and songs and singers' voices may be protected. Label outputs as AI parodies and get permission before sharing publicly.
