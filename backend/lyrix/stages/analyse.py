@@ -30,6 +30,8 @@ from ..domain.errors import AnalysisError
 from ..domain.models import StageName
 from ..domain.values import AudioClip, GuideVoice, Melody, Phrase
 from ..engines.pitch import PitchTracker
+from ..jobs.pipeline import JobContext, Stage
+from .separate import VOCALS_FILE
 
 PHRASES_FILE = "phrases.json"
 MELODY_FILE = "melody.npy"
@@ -184,7 +186,7 @@ class SavedAnalysis:
     reference_path: Path
 
 
-class AnalyseStage:
+class AnalyseStage(Stage):
     name = StageName.ANALYSE
     weight = 0.4
 
@@ -192,6 +194,16 @@ class AnalyseStage:
         self.tracker = tracker
         self.saver = saver or (lambda clip, path: clip.save(path))
         self.min_sung_seconds = min_sung_seconds
+
+    def run(self, ctx: JobContext) -> AnalysedSong:
+        result = self.analyse(ctx.clip(ctx.workdir / VOCALS_FILE), ctx.workdir, ctx.reporter(self.name))
+        ctx.keep(result.reference_path, result.reference.clip)
+        ctx.meta.update(
+            phrase_count=result.phrase_count,
+            phrases=[{"index": i, "start": p.start, "end": p.end} for i, p in enumerate(result.phrases)],
+            guide_voice=result.guide_voice.value,
+        )
+        return result
 
     def analyse(self, vocals: AudioClip, workdir: Path, report: Report | None = None) -> AnalysedSong:
         report = report or (lambda pct: None)

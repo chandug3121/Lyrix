@@ -11,8 +11,8 @@ Checks, in order, so the cheap ones fail fast:
 The result is written to the job folder as ``source.<ext>`` (as received)
 and ``song.wav`` (44.1 kHz stereo), which later stages read.
 
-The ``Stage`` base class and ``JobContext`` arrive with the pipeline; until
-then the stage is called as ``fetch(source, workdir, report)``.
+In a pipeline, ``run(ctx)`` reads the source from the job's ``source``
+param; ``fetch(source, workdir, report)`` does the work.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from ..domain.errors import AudioError, FetchError
 from ..domain.models import StageName
 from ..domain.values import AudioClip
 from ..engines.youtube import YouTubeDownloader, is_youtube_url
+from ..jobs.pipeline import JobContext, Stage
 
 ALLOWED_EXTENSIONS = frozenset(
     {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".flac", ".opus", ".webm", ".mp4", ".mkv", ".wma"}
@@ -79,7 +80,7 @@ def _fmt_minutes(seconds: float) -> str:
     return f"{m}:{s:02d}"
 
 
-class FetchStage:
+class FetchStage(Stage):
     name = StageName.FETCH
     weight = 0.1
 
@@ -94,6 +95,15 @@ class FetchStage:
         self.downloader = downloader
         self.loader = loader
         self.saver = saver or (lambda clip, path: clip.save(path))
+
+    def run(self, ctx: JobContext) -> FetchedSong:
+        source = ctx.param("source")
+        if not isinstance(source, (UploadSource, YouTubeSource)):
+            raise FetchError(f"job {ctx.job.id} has no song source", "Please upload the song again.")
+        song = self.fetch(source, ctx.workdir, ctx.reporter(self.name))
+        ctx.keep(song.song_path, song.clip)
+        ctx.meta.update(title=song.title, duration=round(song.duration, 2), source_kind=song.source_kind)
+        return song
 
     def fetch(self, source: SongSource, workdir: Path, report: Report | None = None) -> FetchedSong:
         report = report or (lambda pct: None)
