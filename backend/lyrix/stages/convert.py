@@ -8,8 +8,9 @@ through the ``VoiceConverter`` on its own. The silence in between is
 never sent to the model, which is the main saving that keeps a render
 under 3 minutes.
 
-Until the ``Stage`` base class and ``JobContext`` arrive with the pipeline,
-the stage is called as ``convert(guide, lines, reference, workdir, report)``.
+In a pipeline, ``run(ctx)`` reads ``guide.wav`` and ``guide.json`` from
+the job folder and the song's ``reference.wav``;
+``convert(guide, lines, reference, workdir, report)`` does the work.
 """
 
 from __future__ import annotations
@@ -24,7 +25,9 @@ from ..domain.errors import ConversionError
 from ..domain.models import StageName
 from ..domain.values import AudioClip, LyricLine
 from ..engines.converter import Segment, SegmentConverter, VoiceConverter, sung_segments
-from .guide import GUIDE_META_FILE
+from ..jobs.pipeline import JobContext, Stage
+from .analyse import load_analysis
+from .guide import GUIDE_FILE, GUIDE_META_FILE
 
 NEW_VOCALS_FILE = "new_vocals.wav"
 
@@ -53,7 +56,7 @@ def load_guide_lines(workdir: Path) -> list[LyricLine]:
         raise ConversionError(f"guide.json unreadable in {workdir}: {exc}", "Please render this parody again.") from exc
 
 
-class ConvertStage:
+class ConvertStage(Stage):
     name = StageName.CONVERT
     weight = 0.5
 
@@ -70,6 +73,19 @@ class ConvertStage:
         self.pad = pad
         self.join_gap = join_gap
         self.max_segment = max_segment
+
+    def run(self, ctx: JobContext) -> ConvertedVocal:
+        analysis = load_analysis(ctx.song_dir)
+        result = self.convert(
+            ctx.clip(ctx.workdir / GUIDE_FILE),
+            load_guide_lines(ctx.workdir),
+            ctx.clip(analysis.reference_path),
+            ctx.workdir,
+            ctx.reporter(self.name),
+        )
+        ctx.keep(result.path, result.clip)
+        ctx.meta.update(converter=result.engine, converted_seconds=round(result.converted_seconds, 2))
+        return result
 
     def convert(
         self,

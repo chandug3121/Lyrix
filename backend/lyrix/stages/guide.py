@@ -15,8 +15,9 @@ Writes ``guide.wav`` (mono, 44.1 kHz) and ``guide.json`` (the voice and
 the line spans, which the convert stage uses to convert only the sung
 parts). The guide is never played to the user.
 
-Until the ``Stage`` base class and ``JobContext`` arrive with the pipeline,
-the stage is called as ``guide(lines, melody, song_length, workdir, report)``.
+In a pipeline, ``run(ctx)`` reads ``lines.json`` (align stage) and the
+song's analysis, and takes the job's ``pitch_shift`` param in semitones;
+``guide(lines, melody, song_length, workdir, report)`` does the work.
 """
 
 from __future__ import annotations
@@ -34,6 +35,10 @@ from ..domain.models import StageName
 from ..domain.values import AudioClip, GuideVoice, LyricLine, Melody
 from ..engines.retune import WorldRetuner
 from ..engines.tts import TtsEngine
+from ..jobs.pipeline import JobContext, Stage
+from .align import load_lines
+from .analyse import load_analysis
+from .separate import INSTRUMENTAL_FILE
 
 GUIDE_FILE = "guide.wav"
 GUIDE_META_FILE = "guide.json"
@@ -60,7 +65,7 @@ def _fade(x: np.ndarray, n: int) -> np.ndarray:
     return x
 
 
-class GuideStage:
+class GuideStage(Stage):
     name = StageName.GUIDE
     weight = 0.2
 
@@ -80,6 +85,18 @@ class GuideStage:
         self.fade = fade
         self.semitones = semitones
 
+    def run(self, ctx: JobContext) -> GuideVocal:
+        lines = load_lines(ctx.workdir)
+        analysis = load_analysis(ctx.song_dir)
+        song_length = ctx.clip(ctx.song_dir / INSTRUMENTAL_FILE).duration
+        semitones = float(ctx.param("pitch_shift", self.semitones) or 0.0)
+        result = self.guide(
+            lines, analysis.melody, song_length, ctx.workdir, ctx.reporter(self.name), semitones=semitones
+        )
+        ctx.keep(result.path, result.clip)
+        ctx.meta["guide_voice"] = result.voice.value
+        return result
+
     def guide(
         self,
         lines: list[LyricLine],
@@ -87,8 +104,10 @@ class GuideStage:
         song_length: float,
         workdir: Path,
         report: Report | None = None,
+        semitones: float | None = None,
     ) -> GuideVocal:
         report = report or (lambda pct: None)
+        semitones = self.semitones if semitones is None else semitones
         if not lines:
             raise TtsError("no lyric lines", "Please enter at least one lyric line.")
         if song_length <= 0:
@@ -109,7 +128,7 @@ class GuideStage:
                 if speech is None:
                     speech = spoken[line.text] = self.tts.speak(line.text, voice)
                 target = melody.slice(start, end)
-                sung = self.retuner.sing(speech, target, melody.frame_period, self.semitones)
+                sung = self.retuner.sing(speech, target, melody.frame_period, semitones)
                 a = int(round(start * sr))
                 b = min(timeline.size, a + sung.frames)
                 if b > a:

@@ -11,15 +11,27 @@ Rules, in priority order:
    phrases are split in half. This keeps each line on real sung audio.
 3. If a run of untimed lines has no phrases to use, its time window is
    split evenly.
+
+``AlignStage`` runs this in the parody pipeline: it reads the song's
+phrases, aligns the job's ``lyrics`` param and writes ``lines.json``,
+which the guide stage reads.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 from ..domain.errors import AlignmentError
+from ..domain.models import StageName
 from ..domain.values import LyricLine, Phrase
+from ..jobs.pipeline import JobContext, Stage
+from .analyse import load_analysis
+from .separate import INSTRUMENTAL_FILE
+
+LINES_FILE = "lines.json"
 
 _TIMESTAMP = re.compile(r"^\s*\[(\d{1,2}):(\d{1,2}(?:\.\d+)?)\]\s*(.*)$")
 
@@ -140,3 +152,38 @@ class LyricAligner:
             end = max(end, start + self.min_line)
             out.append(LyricLine(parsed[k].text, round(start, 3), round(end, 3)))
         return out
+
+
+def save_lines(workdir: Path, lines: list[LyricLine]) -> Path:
+    path = workdir / LINES_FILE
+    rows = [{"text": l.text, "start": l.start, "end": l.end} for l in lines]
+    path.write_text(json.dumps({"lines": rows}, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def load_lines(workdir: Path) -> list[LyricLine]:
+    """The lines ``AlignStage`` wrote to ``lines.json``."""
+    try:
+        meta = json.loads((workdir / LINES_FILE).read_text(encoding="utf-8"))
+        return [LyricLine(l["text"], float(l["start"]), float(l["end"])) for l in meta["lines"]]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise AlignmentError(f"{LINES_FILE} unreadable in {workdir}: {exc}", "Please render this parody again.") from exc
+
+
+class AlignStage(Stage):
+    name = StageName.ALIGN
+    weight = 0.05
+
+    def __init__(self, aligner: LyricAligner | None = None) -> None:
+        self.aligner = aligner or LyricAligner()
+
+    def run(self, ctx: JobContext) -> list[LyricLine]:
+        report = ctx.reporter(self.name)
+        analysis = load_analysis(ctx.song_dir)
+        song_length = ctx.clip(ctx.song_dir / INSTRUMENTAL_FILE).duration
+        report(30)
+        lines = self.aligner.align(str(ctx.param("lyrics") or ""), analysis.phrases, song_length)
+        ctx.workdir.mkdir(parents=True, exist_ok=True)
+        save_lines(ctx.workdir, lines)
+        ctx.meta["line_count"] = len(lines)
+        return lines

@@ -1,7 +1,7 @@
 """Separate stage: split ``song.wav`` into ``vocals.wav`` and ``instrumental.wav``.
 
-Until the ``Stage`` base class and ``JobContext`` arrive with the pipeline,
-the stage is called as ``separate(song, workdir, report)``.
+In a pipeline, ``run(ctx)`` reads ``song.wav`` from the job folder;
+``separate(song, workdir, report)`` does the work.
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ from ..domain.models import StageName
 from ..domain.values import AudioClip
 from ..engines.separator import Separator
 from ..audio import rms
+from ..jobs.pipeline import JobContext, Stage
+from .fetch import SONG_FILE
 
 VOCALS_FILE = "vocals.wav"
 INSTRUMENTAL_FILE = "instrumental.wav"
@@ -32,13 +34,20 @@ class SeparatedSong:
     engine: str
 
 
-class SeparateStage:
+class SeparateStage(Stage):
     name = StageName.SEPARATE
     weight = 0.5
 
     def __init__(self, separator: Separator, saver: AudioSaver | None = None) -> None:
         self.separator = separator
         self.saver = saver or (lambda clip, path: clip.save(path))
+
+    def run(self, ctx: JobContext) -> SeparatedSong:
+        result = self.separate(ctx.clip(ctx.workdir / SONG_FILE), ctx.workdir, ctx.reporter(self.name))
+        ctx.keep(result.vocals_path, result.vocals)
+        ctx.keep(result.instrumental_path, result.instrumental)
+        ctx.meta["separator"] = result.engine
+        return result
 
     def separate(self, song: AudioClip, workdir: Path, report: Report | None = None) -> SeparatedSong:
         report = report or (lambda pct: None)

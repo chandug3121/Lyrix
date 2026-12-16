@@ -42,3 +42,7 @@ class TtsError(LyrixError):
 
 class ConversionError(LyrixError):
     user_message = "Voice conversion failed. Please retry."
+
+
+class MixError(LyrixError):
+    user_message = "Couldn't mix your parody. Please retry."

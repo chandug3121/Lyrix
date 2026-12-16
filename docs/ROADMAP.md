@@ -8,7 +8,7 @@ Full design: see the design doc linked in the README.
 - [x] Day 3: `Separator` interface + `DemucsSeparator` (lazy import) + centre-cancel fallback; `AnalyseStage` (phrase detection, WORLD melody, reference clip pick)
 - [x] Day 4: `TtsEngine` interface + `EdgeTts` + `MmsTts`; `WorldRetuner`; `GuideStage` (voice picked by `GuideVoice.from_melody`)
 - [x] Day 5: `VoiceConverter` interface + `SeedVcConverter` (subprocess or in-process, converts only sung phrases) + `ModelRegistry`
-- [ ] Day 6: `MixStage` (loudness match, reverb, MP3 + "AI parody" tags), `Stage` base class, `Pipeline`, `JobContext`, `JobQueue` + `GpuWorker`
+- [x] Day 6: `MixStage` (loudness match, reverb, MP3 + "AI parody" tags), `Stage` base class, `Pipeline`, `JobContext`, `JobQueue` + `GpuWorker`
 - [ ] Day 7: SQLite tables (`Song`, `Parody` via SQLModel), repositories, `FileStore` + cleanup, FastAPI routes from the design doc
 - [ ] Day 8: React + Vite + TS frontend: upload or YouTube link, preparation progress, phrase view
 - [ ] Day 9: Frontend: lyrics editor (with optional timestamps), render progress, preview player, download
