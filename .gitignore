@@ -24,3 +24,6 @@ frontend/dist/
 
 # Env
 .env
+*.db
+*.db-wal
+*.db-shm

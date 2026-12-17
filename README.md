@@ -47,6 +47,27 @@ LyriX runs Seed-VC from a local checkout of https://github.com/Plachtaa/seed-vc 
 
 Only the sung lines are converted (padded and joined into stretches of at most 30 s), so silence between lines costs nothing.
 
+### Running the API server
+
+```bash
+cd backend
+uvicorn lyrix.main:app --port 8000
+```
+
+On startup it creates the SQLite database (`data/lyrix.db`), starts the GPU worker and the hourly cleanup, and loads Demucs and Seed-VC in the background. Interactive API docs are at http://localhost:8000/docs.
+
+| Method | Path | Body | Returns |
+| --- | --- | --- | --- |
+| POST | `/api/songs` | multipart: `file` or `youtube_url` | 202 `{song_id, status, queue_position}` |
+| GET | `/api/songs/{song_id}` | | `{status, stage, progress, title, duration, phrase_count, phrases, queue_position, error}` |
+| GET | `/api/songs/{song_id}/instrumental` | | MP3 of the music without vocals |
+| POST | `/api/songs/{song_id}/parodies` | JSON `{lyrics, pitch_shift, vocal_gain_db}` (both -12 to 12) | 202 `{parody_id, status, queue_position}` |
+| GET | `/api/parodies/{parody_id}` | | `{status, stage, progress, queue_position, eta_seconds, timings, error, download_url}` |
+| GET | `/api/parodies/{parody_id}/download` | | `parody.mp3` as an attachment |
+| GET | `/api/health` | | `{gpu, models_loaded, queue_length}` |
+
+`queue_position` counts the jobs ahead (0 means next or running). Errors come back as `{"detail": "<a sentence for the user>"}`. Song and parody files and records are deleted `LYRIX_RETENTION_HOURS` (default 24) after they were made.
+
 ## Responsible use
 
 LyriX is for personal parody and fun. Downloading from YouTube may break YouTube's Terms of Service, and songs and singers' voices may be protected. Label outputs as AI parodies and get permission before sharing publicly.
