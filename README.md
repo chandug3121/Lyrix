@@ -68,6 +68,18 @@ On startup it creates the SQLite database (`data/lyrix.db`), starts the GPU work
 
 `queue_position` counts the jobs ahead (0 means next or running). Errors come back as `{"detail": "<a sentence for the user>"}`. Song and parody files and records are deleted `LYRIX_RETENTION_HOURS` (default 24) after they were made.
 
+### Running the web app
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173, forwards /api to http://localhost:8000
+npm test           # Vitest + Testing Library, no server needed
+npm run build      # static files in frontend/dist
+```
+
+Start the API server first (see above). Set `LYRIX_API_URL` if it runs somewhere other than `http://localhost:8000`. The page lets you upload a song or paste a YouTube link, shows the preparation steps and queue position (polling every 2 s), then lists the sung phrases on a timeline; click a phrase to hear the music at that point. The song id is kept in the address bar (`?song=...`), so a reload picks up where you were.
+
 ## Responsible use
 
 LyriX is for personal parody and fun. Downloading from YouTube may break YouTube's Terms of Service, and songs and singers' voices may be protected. Label outputs as AI parodies and get permission before sharing publicly.
