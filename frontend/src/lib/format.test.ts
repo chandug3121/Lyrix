@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, formatTime, plural } from "./format";
+import { formatDuration, formatEta, formatTime, plural } from "./format";
 
 describe("formatTime", () => {
   it("shows minutes and zero-padded seconds", () => {
@@ -26,5 +26,15 @@ describe("formatDuration / plural", () => {
     expect(plural(1, "phrase")).toBe("1 phrase");
     expect(plural(24, "phrase")).toBe("24 phrases");
     expect(plural(0, "song")).toBe("0 songs");
+  });
+});
+
+describe("formatEta", () => {
+  it("rounds to a friendly phrase", () => {
+    expect(formatEta(null)).toBeNull();
+    expect(formatEta(0)).toBeNull();
+    expect(formatEta(3)).toBe("about 5 s");
+    expect(formatEta(43)).toBe("about 45 s");
+    expect(formatEta(150)).toBe("about 3 min");
   });
 });
