@@ -1,5 +1,6 @@
 import { SONG_STAGES, type Song, type SongStage } from "../api/types";
 import { plural } from "../lib/format";
+import { ProgressBar, stageStates, StageSteps, type StepState } from "./StageSteps";
 
 const STAGE_LABELS: Record<SongStage, string> = {
   fetch: "Getting the song",
@@ -7,14 +8,8 @@ const STAGE_LABELS: Record<SongStage, string> = {
   analyse: "Finding the sung phrases and melody",
 };
 
-type StepState = "done" | "active" | "pending";
-
 export function stepStates(song: Song | null): StepState[] {
-  if (!song || song.status === "queued") return SONG_STAGES.map(() => "pending");
-  if (song.status === "done") return SONG_STAGES.map(() => "done");
-  const current = SONG_STAGES.indexOf(song.stage as SongStage);
-  const active = current < 0 ? 0 : current;
-  return SONG_STAGES.map((_, i) => (i < active ? "done" : i === active ? "active" : "pending"));
+  return stageStates(SONG_STAGES, song);
 }
 
 function headline(song: Song | null): string {
@@ -27,8 +22,6 @@ function headline(song: Song | null): string {
   return "Preparing your song...";
 }
 
-const MARK: Record<StepState, string> = { done: "✓", active: "•", pending: "" };
-
 interface Props {
   song: Song | null;
   /** A temporary problem reaching the server (polling continues). */
@@ -38,8 +31,6 @@ interface Props {
 
 export function PreparationProgress({ song, warning, onStartOver }: Props) {
   const failed = song?.status === "failed";
-  const progress = Math.round(Math.min(100, Math.max(0, song?.progress ?? 0)));
-  const states = stepStates(song);
 
   return (
     <section aria-labelledby="prep-heading" className="space-y-6">
@@ -48,40 +39,9 @@ export function PreparationProgress({ song, warning, onStartOver }: Props) {
         {song?.title && <p className="text-slate-400">{song.title}</p>}
       </div>
 
-      {!failed && (
-        <div
-          role="progressbar"
-          aria-label="Preparation progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress}
-          className="h-3 overflow-hidden rounded-full bg-slate-800"
-        >
-          <div className="h-full rounded-full bg-violet-500 transition-[width] duration-500" style={{ width: `${progress}%` }} />
-        </div>
-      )}
+      {!failed && <ProgressBar value={song?.progress ?? 0} label="Preparation progress" />}
 
-      <ol className="space-y-3">
-        {SONG_STAGES.map((stage, i) => {
-          const state = states[i] ?? "pending";
-          return (
-            <li key={stage} data-state={state} className="flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${
-                  state === "done" ? "bg-emerald-600" : state === "active" ? "animate-pulse bg-violet-600" : "bg-slate-800"
-                }`}
-              >
-                {MARK[state]}
-              </span>
-              <span className={state === "pending" ? "text-slate-500" : ""}>
-                {STAGE_LABELS[stage]}
-                <span className="sr-only"> ({state === "active" ? "in progress" : state})</span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+      <StageSteps stages={SONG_STAGES} labels={STAGE_LABELS} states={stepStates(song)} label="Preparation steps" />
 
       {failed && (
         <p role="alert" className="rounded-lg bg-rose-950/60 px-4 py-3 text-rose-200">

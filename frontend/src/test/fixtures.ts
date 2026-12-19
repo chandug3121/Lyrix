@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Song } from "../api/types";
+import type { Parody, Song } from "../api/types";
 
 export function makeSong(overrides: Partial<Song> = {}): Song {
   return {
@@ -51,3 +51,30 @@ export function mockFetch(...responders: Responder[]) {
   vi.stubGlobal("fetch", fn);
   return fn;
 }
+
+export function makeParody(overrides: Partial<Parody> = {}): Parody {
+  return {
+    parody_id: "p1",
+    song_id: "abc123",
+    status: "queued",
+    stage: null,
+    progress: 0,
+    queue_position: 0,
+    eta_seconds: 90,
+    timings: {},
+    error: null,
+    download_url: null,
+    ...overrides,
+  };
+}
+
+export const doneParody = (overrides: Partial<Parody> = {}) =>
+  makeParody({
+    status: "done",
+    stage: "mix",
+    progress: 100,
+    eta_seconds: null,
+    timings: { align: 0.2, guide: 20, convert: 70, mix: 5 },
+    download_url: "/api/parodies/p1/download",
+    ...overrides,
+  });
