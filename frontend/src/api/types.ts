@@ -42,3 +42,35 @@ export interface Health {
 export function isFinished(status: JobStatus): boolean {
   return status === "done" || status === "failed";
 }
+
+export type ParodyStage = Extract<StageName, "align" | "guide" | "convert" | "mix">;
+
+export const PARODY_STAGES: readonly ParodyStage[] = ["align", "guide", "convert", "mix"];
+
+/** Body of POST /api/songs/{id}/parodies. */
+export interface ParodyRequest {
+  lyrics: string;
+  /** Semitones, -12 to 12. */
+  pitch_shift: number;
+  /** Loudness of the new vocals against the music, -12 to 12 dB. */
+  vocal_gain_db: number;
+}
+
+export interface ParodyCreated {
+  parody_id: string;
+  status: JobStatus;
+  queue_position: number;
+}
+
+export interface Parody {
+  parody_id: string;
+  song_id: string;
+  status: JobStatus;
+  stage: StageName | null;
+  progress: number;
+  queue_position?: number | null;
+  eta_seconds: number | null;
+  timings: Record<string, number>;
+  error: string | null;
+  download_url: string | null;
+}

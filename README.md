@@ -78,7 +78,9 @@ npm test           # Vitest + Testing Library, no server needed
 npm run build      # static files in frontend/dist
 ```
 
-Start the API server first (see above). Set `LYRIX_API_URL` if it runs somewhere other than `http://localhost:8000`. The page lets you upload a song or paste a YouTube link, shows the preparation steps and queue position (polling every 2 s), then lists the sung phrases on a timeline; click a phrase to hear the music at that point. The song id is kept in the address bar (`?song=...`), so a reload picks up where you were.
+Start the API server first (see above). Set `LYRIX_API_URL` if it runs somewhere other than `http://localhost:8000`. The page lets you upload a song or paste a YouTube link, shows the preparation steps and queue position (polling every 2 s), then lists the sung phrases on a timeline; click a phrase to hear the music at that point.
+
+Below the phrases is the lyrics editor: one Telugu line per phrase, or start a line with `[mm:ss]` to place it yourself ("Stamp line" inserts the music player's current time on the line under the cursor). It shows how your lines will be matched to the phrases (same rule as the server's `LyricAligner`), checks the lyrics before sending, and has optional pitch shift and voice volume sliders. Drafts are kept in the browser per song. After "Make my parody" the page shows the render steps with a time estimate, then a preview player and a Download MP3 button. The song and parody ids are kept in the address bar (`?song=...&parody=...`), so a reload picks up where you were and Back returns to the lyrics.
 
 ## Responsible use
 

@@ -3,9 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { POLL_MS } from "./hooks/useSong";
-import { doneSong, jsonResponse, makeSong, mockFetch } from "./test/fixtures";
+import { doneParody, doneSong, jsonResponse, makeParody, makeSong, mockFetch } from "./test/fixtures";
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  window.localStorage.clear();
+});
 
 const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS); });
 
@@ -83,5 +86,73 @@ describe("App", () => {
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
     expect(screen.getByRole("button", { name: "Prepare song" })).toBeInTheDocument();
+  });
+});
+
+describe("App: lyrics to parody", () => {
+  /** Answers by URL so the song poll and the parody poll can interleave. */
+  function routes(parodyReplies: Response[]) {
+    let p = 0;
+    return mockFetch((url, init) => {
+      if (url === "/api/songs/abc123") return jsonResponse(doneSong());
+      if (url === "/api/songs/abc123/parodies" && init?.method === "POST") {
+        return jsonResponse({ parody_id: "p1", status: "queued", queue_position: 0 }, 202);
+      }
+      if (url === "/api/parodies/p1") return parodyReplies[Math.min(p++, parodyReplies.length - 1)]!.clone();
+      return jsonResponse({ detail: "unexpected" }, 500);
+    });
+  }
+
+  it("writes lyrics, follows the render and plays the result", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    window.history.replaceState(null, "", "/?song=abc123");
+    const fetch = routes([
+      jsonResponse(makeParody({ status: "running", stage: "guide", progress: 30 })),
+      jsonResponse(doneParody()),
+    ]);
+    render(<App />);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    await user.type(await screen.findByLabelText("New lyrics"), "ఒకటి{enter}రెండు{enter}మూడు");
+    await user.click(screen.getByRole("button", { name: "Make my parody" }));
+
+    expect(await screen.findByRole("heading", { name: "Making your parody..." })).toBeInTheDocument();
+    expect(window.location.search).toBe("?song=abc123&parody=p1");
+    const post = fetch.mock.calls.find((c) => c[1]?.method === "POST")!;
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ lyrics: "ఒకటి\nరెండు\nమూడు", pitch_shift: 0, vocal_gain_db: 0 });
+
+    await tick();
+    expect(await screen.findByRole("link", { name: "Download MP3" })).toHaveAttribute("href", "/api/parodies/p1/download");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Naatu Song");
+
+    // back to the editor: the lyrics are still there
+    await user.click(screen.getByRole("button", { name: "Change the lyrics and make it again" }));
+    expect(window.location.search).toBe("?song=abc123");
+    expect(await screen.findByLabelText("New lyrics")).toHaveValue("ఒకటి\nరెండు\nమూడు");
+  });
+
+  it("resumes a parody from the address bar", async () => {
+    window.history.replaceState(null, "", "/?song=abc123&parody=p1");
+    routes([jsonResponse(doneParody())]);
+    render(<App />);
+    expect(await screen.findByLabelText("Parody preview")).toBeInTheDocument();
+  });
+
+  it("handles an expired parody link", async () => {
+    window.history.replaceState(null, "", "/?song=abc123&parody=p1");
+    routes([jsonResponse({ detail: "We couldn't find that parody. It may have expired." }, 404)]);
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("couldn't find that parody");
+    await userEvent.click(screen.getByRole("button", { name: "Back to my lyrics" }));
+    expect(await screen.findByLabelText("New lyrics")).toBeInTheDocument();
+  });
+
+  it("returns to the editor after a failed render", async () => {
+    window.history.replaceState(null, "", "/?song=abc123&parody=p1");
+    routes([jsonResponse(makeParody({ status: "failed", stage: "convert", error: "The GPU ran out of memory." }))]);
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The GPU ran out of memory.");
+    await userEvent.click(screen.getByRole("button", { name: "Change lyrics and try again" }));
+    expect(await screen.findByRole("button", { name: "Make my parody" })).toBeInTheDocument();
   });
 });

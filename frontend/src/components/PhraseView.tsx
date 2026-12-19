@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import type { Phrase, Song } from "../api/types";
 import { formatDuration, formatTime, plural } from "../lib/format";
 
@@ -7,6 +7,8 @@ interface Props {
   /** URL of the instrumental MP3, so a phrase can be played without the singer. */
   instrumentalSrc: string;
   onStartOver: () => void;
+  /** Lets a parent (the lyrics editor) read the player's current time. */
+  audioRef?: RefObject<HTMLAudioElement | null>;
 }
 
 function songLength(song: Song): number {
@@ -14,8 +16,9 @@ function songLength(song: Song): number {
   return Math.max(song.duration ?? 0, lastEnd, 1);
 }
 
-export function PhraseView({ song, instrumentalSrc, onStartOver }: Props) {
-  const audio = useRef<HTMLAudioElement>(null);
+export function PhraseView({ song, instrumentalSrc, onStartOver, audioRef }: Props) {
+  const ownAudio = useRef<HTMLAudioElement>(null);
+  const audio = audioRef ?? ownAudio;
   const [selected, setSelected] = useState<number | null>(null);
   const length = songLength(song);
   const count = song.phrases.length;
@@ -58,7 +61,7 @@ export function PhraseView({ song, instrumentalSrc, onStartOver }: Props) {
           </div>
 
           <p className="text-sm text-slate-400">
-            Each phrase is one line the singer sings. In the next step you'll write one new lyric line for each phrase.
+            Each phrase is one line the singer sings. Write one new lyric line for each phrase below.
             Click a phrase to hear the music at that point.
           </p>
 

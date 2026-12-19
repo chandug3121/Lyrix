@@ -1,35 +1,91 @@
-import { createSong, instrumentalUrl, type SongSource } from "./api/client";
+import { useRef, type ReactNode } from "react";
+import { createParody, createSong, instrumentalUrl, type SongSource } from "./api/client";
+import type { ParodyRequest, Song } from "./api/types";
+import { LyricsEditor } from "./components/LyricsEditor";
+import { ParodyResult } from "./components/ParodyResult";
 import { PhraseView } from "./components/PhraseView";
 import { PreparationProgress } from "./components/PreparationProgress";
+import { RenderProgress } from "./components/RenderProgress";
 import { SongInput } from "./components/SongInput";
+import { useLyricsDraft } from "./hooks/useLyricsDraft";
+import { useParody } from "./hooks/useParody";
+import { useRoute } from "./hooks/useRoute";
 import { useSong } from "./hooks/useSong";
-import { useSongIdParam } from "./hooks/useSongIdParam";
+
+function NotFound({ message, action, onAction }: { message: string | null; action: string; onAction: () => void }) {
+  return (
+    <div className="space-y-4">
+      <p role="alert" className="rounded-lg bg-rose-950/60 px-4 py-3 text-rose-200">{message}</p>
+      <button type="button" onClick={onAction} className="rounded-xl bg-violet-600 px-4 py-2 font-semibold">
+        {action}
+      </button>
+    </div>
+  );
+}
+
+/** A prepared song: its phrases and music player, with the lyrics editor below. */
+function SongWorkspace({ song, onStartOver, onParody }: {
+  song: Song;
+  onStartOver: () => void;
+  onParody: (parodyId: string) => void;
+}) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [draft, setDraft] = useLyricsDraft(song.song_id);
+
+  const submit = async (request: ParodyRequest) => {
+    const created = await createParody(song.song_id, request);
+    onParody(created.parody_id);
+  };
+
+  return (
+    <div className="space-y-8">
+      <PhraseView song={song} instrumentalSrc={instrumentalUrl(song.song_id)} onStartOver={onStartOver} audioRef={audio} />
+      <LyricsEditor
+        song={song}
+        draft={draft}
+        onChange={setDraft}
+        onSubmit={submit}
+        currentTime={() => audio.current?.currentTime ?? null}
+      />
+    </div>
+  );
+}
+
+function ParodyScreen({ parodyId, song, onEditLyrics, onStartOver }: {
+  parodyId: string;
+  song: Song | null;
+  onEditLyrics: () => void;
+  onStartOver: () => void;
+}) {
+  const { parody, error, stopped } = useParody(parodyId);
+  if (parody?.status === "done") {
+    return <ParodyResult parody={parody} title={song?.title ?? null} onEditLyrics={onEditLyrics} onStartOver={onStartOver} />;
+  }
+  if (stopped && !parody) return <NotFound message={error} action="Back to my lyrics" onAction={onEditLyrics} />;
+  return <RenderProgress parody={parody} warning={stopped ? null : error} onEditLyrics={onEditLyrics} />;
+}
 
 export default function App() {
-  const [songId, setSongId] = useSongIdParam();
+  const { songId, parodyId, openSong, openParody } = useRoute();
   const { song, error, stopped } = useSong(songId);
 
   const submit = async (source: SongSource) => {
     const created = await createSong(source);
-    setSongId(created.song_id);
+    openSong(created.song_id);
   };
-  const startOver = () => setSongId(null);
+  const startOver = () => openSong(null);
+  const editLyrics = () => openParody(null);
 
-  let body;
+  let body: ReactNode;
   if (!songId) {
     body = <SongInput onSubmit={submit} />;
+  } else if (parodyId) {
+    body = <ParodyScreen parodyId={parodyId} song={song} onEditLyrics={editLyrics} onStartOver={startOver} />;
   } else if (song?.status === "done") {
-    body = <PhraseView song={song} instrumentalSrc={instrumentalUrl(song.song_id)} onStartOver={startOver} />;
+    body = <SongWorkspace song={song} onStartOver={startOver} onParody={openParody} />;
   } else if (stopped && !song) {
     // the server doesn't know this song (expired link, typo in the URL)
-    body = (
-      <div className="space-y-4">
-        <p role="alert" className="rounded-lg bg-rose-950/60 px-4 py-3 text-rose-200">{error}</p>
-        <button type="button" onClick={startOver} className="rounded-xl bg-violet-600 px-4 py-2 font-semibold">
-          Add a song
-        </button>
-      </div>
-    );
+    body = <NotFound message={error} action="Add a song" onAction={startOver} />;
   } else {
     body = <PreparationProgress song={song} warning={stopped ? null : error} onStartOver={startOver} />;
   }
