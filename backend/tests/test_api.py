@@ -392,3 +392,22 @@ def test_importing_main_builds_no_app():
     import lyrix.main as main
 
     assert main._app is None
+
+
+def test_cors_is_off_by_default(client):
+    r = client.get("/api/health", headers={"Origin": "https://lyrix.netlify.app"})
+    assert r.status_code == 200
+    assert "access-control-allow-origin" not in r.headers
+
+
+def test_cors_allows_the_configured_frontend(tmp_path):
+    with make_client(tmp_path, cors_origins=["https://lyrix.netlify.app/"]) as c:
+        ok = c.get("/api/health", headers={"Origin": "https://lyrix.netlify.app"})
+        assert ok.headers["access-control-allow-origin"] == "https://lyrix.netlify.app"
+        preflight = c.options(
+            "/api/songs",
+            headers={"Origin": "https://lyrix.netlify.app", "Access-Control-Request-Method": "POST"},
+        )
+        assert preflight.status_code == 200
+        other = c.get("/api/health", headers={"Origin": "https://evil.example"})
+        assert "access-control-allow-origin" not in other.headers
