@@ -6,6 +6,22 @@ import type { Health, Parody, ParodyCreated, ParodyRequest, Song, SongCreated } 
 export const NETWORK_ERROR = "We couldn't reach LyriX. Please check that the server is running and try again.";
 export const GENERIC_ERROR = "Something went wrong. Please try again.";
 
+/**
+ * Where the API lives. Empty (the default) means the same origin, which is
+ * how `npm run dev` works through the Vite proxy. A deployed frontend (e.g. on
+ * Netlify) sets VITE_API_URL at build time to the GPU server's address.
+ */
+export const API_BASE = normaliseBase(import.meta.env.VITE_API_URL);
+
+export function normaliseBase(value: string | undefined): string {
+  return (value ?? "").trim().replace(/\/+$/, "");
+}
+
+/** Full URL for an API path such as "/api/songs". */
+export function apiUrl(path: string, base: string = API_BASE): string {
+  return `${base}${path}`;
+}
+
 export class ApiError extends Error {
   readonly status: number;
 
@@ -24,7 +40,7 @@ export function userMessage(error: unknown): string {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, { ...init, headers: { Accept: "application/json", ...init?.headers } });
+    response = await fetch(apiUrl(path), { ...init, headers: { Accept: "application/json", ...init?.headers } });
   } catch (error) {
     if ((error as { name?: unknown } | null)?.name === "AbortError") throw error;
     console.error(`LyriX API ${path} unreachable`, error);
@@ -61,7 +77,7 @@ export function getSong(songId: string, signal?: AbortSignal): Promise<Song> {
 }
 
 export function instrumentalUrl(songId: string): string {
-  return `/api/songs/${encodeURIComponent(songId)}/instrumental`;
+  return apiUrl(`/api/songs/${encodeURIComponent(songId)}/instrumental`);
 }
 
 export function createParody(songId: string, body: ParodyRequest, signal?: AbortSignal): Promise<ParodyCreated> {
@@ -78,7 +94,7 @@ export function getParody(parodyId: string, signal?: AbortSignal): Promise<Parod
 }
 
 export function parodyDownloadUrl(parodyId: string): string {
-  return `/api/parodies/${encodeURIComponent(parodyId)}/download`;
+  return apiUrl(`/api/parodies/${encodeURIComponent(parodyId)}/download`);
 }
 
 export function getHealth(signal?: AbortSignal): Promise<Health> {

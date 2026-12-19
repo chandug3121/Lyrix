@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { jsonResponse, makeSong, mockFetch } from "../test/fixtures";
-import { ApiError, createSong, GENERIC_ERROR, getHealth, getSong, instrumentalUrl, NETWORK_ERROR, userMessage } from "./client";
+import { ApiError, apiUrl, createSong, GENERIC_ERROR, getHealth, getSong, instrumentalUrl, NETWORK_ERROR, normaliseBase, userMessage } from "./client";
 
 describe("createSong", () => {
   it("uploads the file as multipart form data", async () => {
@@ -82,5 +82,21 @@ describe("misc", () => {
   it("userMessage hides non-API errors", () => {
     expect(userMessage(new ApiError(404, "Not here."))).toBe("Not here.");
     expect(userMessage(new Error("TypeError: x is undefined"))).toBe(GENERIC_ERROR);
+  });
+});
+
+describe("apiUrl", () => {
+  it("uses the same origin when no API server is configured", () => {
+    expect(apiUrl("/api/songs")).toBe("/api/songs");
+    expect(apiUrl("/api/songs", "")).toBe("/api/songs");
+  });
+
+  it("prefixes the configured API server", () => {
+    expect(apiUrl("/api/songs", "https://api.example.com")).toBe("https://api.example.com/api/songs");
+  });
+
+  it("tidies the configured base", () => {
+    expect(normaliseBase(" https://api.example.com/ ")).toBe("https://api.example.com");
+    expect(normaliseBase(undefined)).toBe("");
   });
 });

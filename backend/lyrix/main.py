@@ -21,6 +21,7 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .api import parodies, songs
@@ -139,6 +140,15 @@ def create_app(svc: Services | None = None, background: bool = True) -> FastAPI:
 
     app = FastAPI(title="LyriX", version="0.7.0", lifespan=lifespan)
     app.state.services = svc if svc is not None else build_services()
+    origins = [o.rstrip("/") for o in app.state.services.settings.cors_origins]
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=["*"],
+            expose_headers=["Content-Disposition"],
+        )
     app.include_router(songs.router)
     app.include_router(parodies.router)
 

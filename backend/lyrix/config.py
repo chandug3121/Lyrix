@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     # Housekeeping
     retention_hours: int = Field(24, ge=1)
 
+    # Browser origins allowed to call the API from another site, e.g. the
+    # Netlify frontend: LYRIX_CORS_ORIGINS='["https://lyrix.netlify.app"]'.
+    # Empty (the default) means same-origin only, as with the Vite dev proxy.
+    cors_origins: list[str] = []
+
     @property
     def songs_dir(self) -> Path:
         return self.data_dir / "songs"

@@ -82,6 +82,13 @@ Start the API server first (see above). Set `LYRIX_API_URL` if it runs somewhere
 
 Below the phrases is the lyrics editor: one Telugu line per phrase, or start a line with `[mm:ss]` to place it yourself ("Stamp line" inserts the music player's current time on the line under the cursor). It shows how your lines will be matched to the phrases (same rule as the server's `LyricAligner`), checks the lyrics before sending, and has optional pitch shift and voice volume sliders. Drafts are kept in the browser per song. After "Make my parody" the page shows the render steps with a time estimate, then a preview player and a Download MP3 button. The song and parody ids are kept in the address bar (`?song=...&parody=...`), so a reload picks up where you were and Back returns to the lyrics.
 
+### Deploying the web app on Netlify
+
+`netlify.toml` builds `frontend/` and publishes `frontend/dist`. Netlify only hosts the static page; the API server needs a GPU and must run somewhere reachable over HTTPS (for example a GPU cloud VM, or your own PC exposed through a tunnel).
+
+1. On Netlify, set the environment variable `VITE_API_URL` to the API server's address, e.g. `https://api.example.com` (no trailing `/api`), and redeploy. Without it the page calls `/api` on its own site and shows "We couldn't reach LyriX".
+2. On the API server, allow the Netlify site to call it: `LYRIX_CORS_ORIGINS='["https://your-site.netlify.app"]'`.
+
 ## Responsible use
 
 LyriX is for personal parody and fun. Downloading from YouTube may break YouTube's Terms of Service, and songs and singers' voices may be protected. Label outputs as AI parodies and get permission before sharing publicly.

@@ -1,0 +1,18 @@
+# Netlify builds only the React frontend. The FastAPI backend needs a GPU
+# and runs elsewhere; point the frontend at it with VITE_API_URL (set it in
+# Netlify: Site configuration > Environment variables) and allow the Netlify
+# origin on the backend with LYRIX_CORS_ORIGINS.
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Single-page app: serve index.html for any path.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
