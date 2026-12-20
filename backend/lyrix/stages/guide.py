@@ -9,7 +9,10 @@ For every aligned ``LyricLine``:
    on the singer's melody for that span;
 3. it is faded in and out and placed on a song-length timeline.
 
-Repeated lines (a chorus) are only sent to the TTS engine once.
+Repeated lines (a chorus) are only sent to the TTS engine once, and the
+distinct lines are spoken ``workers`` at a time before any retuning
+starts: edge-tts spends most of its time waiting on the network, so
+speaking four lines at once cuts the stage's time by about that much.
 
 Writes ``guide.wav`` (mono, 44.1 kHz) and ``guide.json`` (the voice and
 the line spans, which the convert stage uses to convert only the sung
@@ -23,6 +26,7 @@ song's analysis, and takes the job's ``pitch_shift`` param in semitones;
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -77,8 +81,10 @@ class GuideStage(Stage):
         out_sr: int = SAMPLE_RATE,
         fade: float = 0.01,
         semitones: float = 0.0,
+        workers: int = 1,
     ) -> None:
         self.tts = tts
+        self.workers = max(1, int(workers))
         self.retuner = retuner or WorldRetuner()
         self.saver = saver or (lambda clip, path: clip.save(path))
         self.out_sr = out_sr
@@ -116,24 +122,21 @@ class GuideStage(Stage):
         report(0)
 
         voice = GuideVoice.from_melody(melody)
+        spans = [(line, max(0.0, line.start), min(line.end, song_length)) for line in lines]
+        spoken = self._speak_all([line.text for line, start, end in spans if end > start], voice, report)
+
         sr = self.retuner.sr
         timeline = np.zeros(int(round(song_length * sr)), dtype=np.float32)
-        spoken: dict[str, AudioClip] = {}
         fade_n = int(self.fade * sr)
-
-        for k, line in enumerate(lines):
-            start, end = max(0.0, line.start), min(line.end, song_length)
+        for k, (line, start, end) in enumerate(spans):
             if end > start:
-                speech = spoken.get(line.text)
-                if speech is None:
-                    speech = spoken[line.text] = self.tts.speak(line.text, voice)
                 target = melody.slice(start, end)
-                sung = self.retuner.sing(speech, target, melody.frame_period, semitones)
+                sung = self.retuner.sing(spoken[line.text], target, melody.frame_period, semitones)
                 a = int(round(start * sr))
                 b = min(timeline.size, a + sung.frames)
                 if b > a:
                     timeline[a:b] += _fade(sung.samples[: b - a, 0].copy(), fade_n)
-            report(95 * (k + 1) / len(lines))
+            report(40 + 55 * (k + 1) / len(spans))
 
         peak = float(np.max(np.abs(timeline))) if timeline.size else 0.0
         if peak > 0.95:  # overlapping lines can add up
@@ -156,3 +159,30 @@ class GuideStage(Stage):
         )
         report(100)
         return GuideVocal(clip, voice, list(lines), path, meta_path)
+
+    def _speak_all(self, texts: list[str], voice: GuideVoice, report: Report) -> dict[str, AudioClip]:
+        """Each distinct text spoken once, up to ``workers`` at a time.
+
+        Progress runs from 0 to 40 while lines come back. The first failure
+        is raised as soon as it is seen (lines not yet started are dropped).
+        """
+        unique = list(dict.fromkeys(texts))
+        out: dict[str, AudioClip] = {}
+        if not unique:
+            return out
+        if self.workers == 1 or len(unique) == 1:
+            for k, text in enumerate(unique):
+                out[text] = self.tts.speak(text, voice)
+                report(40 * (k + 1) / len(unique))
+            return out
+        with ThreadPoolExecutor(max_workers=min(self.workers, len(unique)), thread_name_prefix="lyrix-tts") as pool:
+            futures = {text: pool.submit(self.tts.speak, text, voice) for text in unique}
+            try:
+                for k, text in enumerate(unique):
+                    out[text] = futures[text].result()
+                    report(40 * (k + 1) / len(unique))
+            except BaseException:
+                for f in futures.values():
+                    f.cancel()
+                raise
+        return out

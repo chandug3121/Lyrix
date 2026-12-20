@@ -30,7 +30,13 @@ ConverterFactory = Callable[[Settings], VoiceConverter]
 
 
 def build_separator(settings: Settings) -> Separator:
-    return default_separator(settings.device)
+    return default_separator(
+        settings.device,
+        model_name=settings.demucs_model,
+        shifts=settings.demucs_shifts,
+        overlap=settings.demucs_overlap,
+        segment=settings.demucs_segment,
+    )
 
 
 def build_converter(settings: Settings) -> VoiceConverter:

@@ -21,6 +21,7 @@ import asyncio
 import concurrent.futures
 import logging
 import tempfile
+import threading
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Callable
@@ -62,6 +63,9 @@ def _check_speech(clip: AudioClip, engine: str) -> AudioClip:
 
 
 class TtsEngine(ABC):
+    """``speak`` may be called from several threads at once (the guide stage
+    speaks lines in parallel), so engines must be thread-safe."""
+
     name: str = "tts"
 
     @abstractmethod
@@ -135,10 +139,15 @@ class MmsTts(TtsEngine):
         self.model_name = model_name
         self._model: Any = None
         self._tokenizer: Any = None
+        self._lock = threading.Lock()  # one load, and one synthesis at a time on the model
 
     # -- model plumbing (swapped out in tests) -------------------------
 
     def load(self) -> tuple[Any, Any]:
+        with self._lock:
+            return self._load()
+
+    def _load(self) -> tuple[Any, Any]:
         if self._model is None:
             try:
                 from transformers import AutoTokenizer, VitsModel
@@ -174,7 +183,8 @@ class MmsTts(TtsEngine):
         if getattr(tokenizer, "is_uroman", False):
             text = self._romanize(text)
         try:
-            wave, sr = self._synthesize(model, tokenizer, text)
+            with self._lock:
+                wave, sr = self._synthesize(model, tokenizer, text)
         except TtsError:
             raise
         except Exception as exc:

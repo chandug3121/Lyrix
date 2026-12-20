@@ -64,7 +64,9 @@ def build_pipelines(settings: Settings, registry: ModelRegistry) -> dict[JobKind
         "parody",
         [
             AlignStage(),
-            GuideStage(default_tts(settings.tts_engine, settings.device), WorldRetuner()),
+            GuideStage(
+                default_tts(settings.tts_engine, settings.device), WorldRetuner(), workers=settings.tts_workers
+            ),
             ConvertStage(registry.converter),
             MixStage(),
         ],
