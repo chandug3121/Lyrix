@@ -187,3 +187,27 @@ def test_tts_modules_do_not_import_heavy_libraries():
            "print(any(m in sys.modules for m in ('torch', 'transformers', 'edge_tts', 'pyworld')))"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "False"
+
+
+def test_mms_loads_once_when_called_from_many_threads(monkeypatch):
+    import threading
+    import time
+
+    from lyrix.engines.tts import MmsTts
+
+    tts = MmsTts()
+    loads = []
+
+    def slow_load():
+        loads.append(1)
+        time.sleep(0.05)
+        tts._model, tts._tokenizer = object(), object()
+        return tts._model, tts._tokenizer
+
+    monkeypatch.setattr(tts, "_load", lambda: (tts._model, tts._tokenizer) if tts._model else slow_load())
+    threads = [threading.Thread(target=tts.load) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(loads) == 1

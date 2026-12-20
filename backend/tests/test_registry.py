@@ -107,3 +107,46 @@ def test_settings_read_seedvc_env(monkeypatch, tmp_path):
     assert s.seedvc_dir == tmp_path and s.seedvc_mode == "subprocess"
     with pytest.raises(ValueError):
         settings(seedvc_mode="cloud")
+
+
+def test_build_separator_passes_demucs_settings():
+    sep = build_separator(settings(device="cpu", demucs_model="htdemucs_ft", demucs_shifts=2, demucs_overlap=0.1, demucs_segment=6.0))
+    demucs = sep.primary
+    assert isinstance(demucs, DemucsSeparator)
+    assert (demucs.model_name, demucs.shifts, demucs.overlap, demucs.segment) == ("htdemucs_ft", 2, 0.1, 6.0)
+    assert demucs.apply_options() == {"device": "cpu", "shifts": 2, "split": True, "overlap": 0.1, "progress": False, "segment": 6.0}
+    assert "segment" not in DemucsSeparator("cpu").apply_options()  # the model's own chunk length
+
+
+@pytest.mark.parametrize(
+    "speed, steps, shifts, overlap",
+    [("fast", 10, 0, 0.1), ("balanced", 25, 0, 0.25), ("quality", 40, 1, 0.25)],
+)
+def test_speed_profiles_fill_in_engine_settings(speed, steps, shifts, overlap):
+    s = settings(speed=speed)
+    assert (s.seedvc_steps, s.demucs_shifts, s.demucs_overlap) == (steps, shifts, overlap)
+    assert build_converter(s).options.steps == steps
+
+
+def test_explicit_settings_beat_the_speed_profile(monkeypatch):
+    assert settings(speed="fast", seedvc_steps=18).seedvc_steps == 18
+    monkeypatch.setenv("LYRIX_SPEED", "quality")
+    monkeypatch.setenv("LYRIX_DEMUCS_SHIFTS", "0")
+    s = settings()
+    assert s.speed == "quality" and s.seedvc_steps == 40 and s.demucs_shifts == 0
+
+
+def test_unknown_speed_profile_is_rejected():
+    with pytest.raises(ValueError):
+        settings(speed="ludicrous")
+
+
+def test_server_guide_stage_uses_tts_workers_setting():
+    from lyrix.jobs.pipeline import JobKind
+    from lyrix.main import build_pipelines
+    from lyrix.stages.guide import GuideStage
+
+    s = settings(tts_workers=6)
+    pipes = build_pipelines(s, ModelRegistry(s, lambda _: FakeSep(), lambda _: FakeConv()))
+    guide = next(st for st in pipes[JobKind.PARODY].stages if isinstance(st, GuideStage))
+    assert guide.workers == 6

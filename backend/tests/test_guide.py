@@ -131,3 +131,48 @@ def test_no_lines_is_rejected(tmp_path):
     with pytest.raises(TtsError) as err:
         stage().guide([], melody(200.0), 10.0, tmp_path)
     assert "at least one lyric line" in err.value.user_message
+
+
+class BarrierTts(TtsEngine):
+    """Each call waits until ``parties`` calls are in flight at once, so the
+    test only passes if lines really are spoken in parallel."""
+
+    name = "barrier"
+
+    def __init__(self, parties, fail_on=None):
+        import threading
+
+        self.barrier = threading.Barrier(parties, timeout=5)
+        self.fail_on = fail_on
+        self.calls = []
+
+    def speak(self, text, voice):
+        self.calls.append(text)
+        self.barrier.wait()
+        if text == self.fail_on:
+            raise TtsError("service down")
+        return AudioClip(0.3 * np.ones(SR // 2, dtype=np.float32), SR)
+
+
+def test_distinct_lines_are_spoken_in_parallel(tmp_path):
+    lines = [LyricLine("ఒకటి", 1.0, 2.0), LyricLine("రెండు", 3.0, 4.0), LyricLine("మూడు", 5.0, 6.0), LyricLine("ఒకటి", 7.0, 8.0)]
+    tts = BarrierTts(parties=3)
+    retuner = FakeRetuner()
+    g = stage(tts=tts, retuner=retuner, workers=4).guide(lines, melody(200.0), 10.0, tmp_path)
+    assert sorted(tts.calls) == sorted(["ఒకటి", "రెండు", "మూడు"])  # the repeat is spoken once
+    assert len(retuner.calls) == 4 and retuner.calls[0][0] is retuner.calls[3][0]
+    x = g.clip.samples[:, 0]
+    assert all(abs(x[int(t * OUT_SR)]) > 0.4 for t in (1.5, 3.5, 5.5, 7.5))
+
+
+def test_parallel_failure_stops_the_stage(tmp_path):
+    lines = [LyricLine("ఒకటి", 1.0, 2.0), LyricLine("రెండు", 3.0, 4.0)]
+    with pytest.raises(TtsError):
+        stage(tts=BarrierTts(parties=2, fail_on="రెండు"), workers=2).guide(lines, melody(200.0), 10.0, tmp_path)
+    assert not (tmp_path / GUIDE_FILE).exists()
+
+
+def test_parallel_progress_still_climbs_to_100(tmp_path):
+    seen = []
+    stage(workers=3).guide(LINES, melody(200.0), 10.0, tmp_path, seen.append)
+    assert seen[0] == 0 and seen[-1] == 100 and seen == sorted(seen)

@@ -31,6 +31,25 @@ pip install -r requirements.txt
 python -m pytest -q
 ```
 
+### Setting up the GPU machine
+
+Step-by-step for Windows with an RTX 3060 (drivers, CUDA PyTorch, Demucs, Seed-VC, settings, troubleshooting): [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md).
+
+### GPU smoke test
+
+Before anything else on a new machine, time one real song end to end:
+
+```bash
+cd backend
+python ../scripts/smoke.py path/to/song.mp3 --out parody-test.mp3   # first 30 s; --clip 0 for the whole song
+```
+
+It loads the models, runs every stage, and prints the time per stage, scaled to a 4-minute song, against the 3-minute target. Slow stages are flagged with a tip on what to change. Exit code 0 means on target, 1 over budget, 2 a stage failed.
+
+### Speed vs quality
+
+`LYRIX_SPEED` (`fast`, `balanced` (default) or `quality`) sets Seed-VC steps (10, 25, 40) and Demucs shifts and overlap; any setting you give yourself wins over the profile. `LYRIX_TTS_WORKERS` (default 4) speaks that many lyric lines at once for the guide vocal. Demucs can be tuned with `LYRIX_DEMUCS_MODEL`, `LYRIX_DEMUCS_SHIFTS`, `LYRIX_DEMUCS_OVERLAP` and `LYRIX_DEMUCS_SEGMENT`. Details in the setup guide.
+
 ### Seed-VC (singer's voice)
 
 LyriX runs Seed-VC from a local checkout of https://github.com/Plachtaa/seed-vc (install its own requirements, which bring torch). Point LyriX at it with environment variables:
@@ -40,7 +59,7 @@ LyriX runs Seed-VC from a local checkout of https://github.com/Plachtaa/seed-vc 
 | `LYRIX_SEEDVC_DIR` | (none) | Path to the Seed-VC checkout |
 | `LYRIX_SEEDVC_MODE` | `inprocess` | `inprocess` keeps the model on the GPU between songs; `subprocess` runs `inference.py` each time (slower, isolates crashes) |
 | `LYRIX_SEEDVC_PYTHON` | current Python | Interpreter for `subprocess` mode, e.g. Seed-VC's own venv |
-| `LYRIX_SEEDVC_STEPS` | `25` | Diffusion steps: fewer is faster, more is cleaner |
+| `LYRIX_SEEDVC_STEPS` | from `LYRIX_SPEED` (`25`) | Diffusion steps: fewer is faster, more is cleaner |
 | `LYRIX_SEEDVC_CFG_RATE` | `0.7` | Seed-VC inference CFG rate |
 | `LYRIX_SEEDVC_FP16` | `true` | Half precision on the GPU |
 | `LYRIX_SEEDVC_TIMEOUT` | `600` | Seconds before a subprocess conversion is stopped |

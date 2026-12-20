@@ -93,11 +93,19 @@ class DemucsSeparator(Separator):
 
     name = "demucs"
 
-    def __init__(self, device: str = "cuda", model_name: str = "htdemucs", shifts: int = 0, overlap: float = 0.25) -> None:
+    def __init__(
+        self,
+        device: str = "cuda",
+        model_name: str = "htdemucs",
+        shifts: int = 0,
+        overlap: float = 0.25,
+        segment: float | None = None,
+    ) -> None:
         self.device = device
         self.model_name = model_name
         self.shifts = shifts
         self.overlap = overlap
+        self.segment = segment  # None: the model's own chunk length
         self._model: Any = None
 
     @staticmethod
@@ -130,10 +138,21 @@ class DemucsSeparator(Separator):
 
         wav = torch.from_numpy(np.ascontiguousarray(mix, dtype=np.float32))
         with torch.no_grad():
-            out = apply_model(
-                model, wav[None], device=self.device, shifts=self.shifts, split=True, overlap=self.overlap, progress=False
-            )[0]
+            out = apply_model(model, wav[None], **self.apply_options())[0]
         return out.cpu().numpy()
+
+    def apply_options(self) -> dict[str, Any]:
+        """Keyword arguments for ``demucs.apply.apply_model``."""
+        opts: dict[str, Any] = {
+            "device": self.device,
+            "shifts": self.shifts,
+            "split": True,
+            "overlap": self.overlap,
+            "progress": False,
+        }
+        if self.segment is not None:
+            opts["segment"] = self.segment
+        return opts
 
     # -- interface -----------------------------------------------------
 
@@ -205,6 +224,9 @@ class FallbackSeparator(Separator):
         return result
 
 
-def default_separator(device: str = "cuda") -> Separator:
-    """Demucs when installed, centre-cancel otherwise or when Demucs fails."""
-    return FallbackSeparator(DemucsSeparator(device), CentreCancelSeparator())
+def default_separator(device: str = "cuda", **demucs_options: Any) -> Separator:
+    """Demucs when installed, centre-cancel otherwise or when Demucs fails.
+
+    ``demucs_options`` go to ``DemucsSeparator`` (model_name, shifts,
+    overlap, segment)."""
+    return FallbackSeparator(DemucsSeparator(device, **demucs_options), CentreCancelSeparator())
