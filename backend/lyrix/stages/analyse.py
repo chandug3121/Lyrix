@@ -12,6 +12,11 @@ Three results, written to the song's folder:
   usual level (quiet stretches are usually bleed or backing vocals), then
   the best ones are joined in song order with short fades.
 
+With a ``WordTimer`` (WhisperX on the server) the stage also writes
+``words.json``, the time of every sung word, and tightens the phrases to
+them (see ``wordtiming``). Word timing is an extra: if it fails the song
+is still prepared with the loudness-based phrases.
+
 ``phrases.json`` also records the melody frame period and the guide voice
 picked from the singer's pitch, so later stages can reload everything
 with ``load_analysis``.
@@ -20,18 +25,23 @@ with ``load_analysis``.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import logging
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
 import numpy as np
 
-from ..domain.errors import AnalysisError
+from ..domain.errors import AnalysisError, LyrixError
 from ..domain.models import StageName
-from ..domain.values import AudioClip, GuideVoice, Melody, Phrase
+from ..domain.values import AudioClip, GuideVoice, Melody, Phrase, Word
 from ..engines.pitch import PitchTracker
+from ..engines.words import WordTimer
 from ..jobs.pipeline import JobContext, Stage
 from .separate import VOCALS_FILE
+from .wordtiming import WORDS_FILE, save_words, tighten_phrases
+
+log = logging.getLogger(__name__)
 
 PHRASES_FILE = "phrases.json"
 MELODY_FILE = "melody.npy"
@@ -170,6 +180,8 @@ class AnalysedSong:
     phrases_path: Path
     melody_path: Path
     reference_path: Path
+    words: list[Word] = field(default_factory=list)
+    words_path: Path | None = None
 
     @property
     def phrase_count(self) -> int:
@@ -190,8 +202,15 @@ class AnalyseStage(Stage):
     name = StageName.ANALYSE
     weight = 0.4
 
-    def __init__(self, tracker: PitchTracker, saver: AudioSaver | None = None, min_sung_seconds: float = 3.0) -> None:
+    def __init__(
+        self,
+        tracker: PitchTracker,
+        saver: AudioSaver | None = None,
+        min_sung_seconds: float = 3.0,
+        word_timer: WordTimer | None = None,
+    ) -> None:
         self.tracker = tracker
+        self.word_timer = word_timer
         self.saver = saver or (lambda clip, path: clip.save(path))
         self.min_sung_seconds = min_sung_seconds
 
@@ -202,6 +221,7 @@ class AnalyseStage(Stage):
             phrase_count=result.phrase_count,
             phrases=[{"index": i, "start": p.start, "end": p.end} for i, p in enumerate(result.phrases)],
             guide_voice=result.guide_voice.value,
+            word_count=len(result.words),
         )
         return result
 
@@ -218,7 +238,12 @@ class AnalyseStage(Stage):
         melody = self.tracker.track(vocals)
         if melody.median_pitch() is None:
             raise AnalysisError("no pitched frames in the vocal", "We couldn't follow the tune of this song.")
-        report(70)
+        report(55)
+
+        words = self._time_words(vocals)
+        if words:
+            phrases = tighten_phrases(phrases, words)
+        report(75)
 
         reference = pick_reference(vocals, melody, phrases)
         voice = GuideVoice.from_melody(melody)
@@ -239,9 +264,26 @@ class AnalyseStage(Stage):
         )
         melody_path = workdir / MELODY_FILE
         np.save(melody_path, np.asarray(melody.f0, dtype=np.float32))
+        words_path = save_words(workdir, words) if words else None
+        if words_path is None:
+            (workdir / WORDS_FILE).unlink(missing_ok=True)  # a re-prepare without words drops stale ones
         reference_path = self.saver(reference.clip, workdir / REFERENCE_FILE)
         report(100)
-        return AnalysedSong(phrases, melody, reference, voice, phrases_path, melody_path, reference_path)
+        return AnalysedSong(
+            phrases, melody, reference, voice, phrases_path, melody_path, reference_path, words, words_path
+        )
+
+    def _time_words(self, vocals: AudioClip) -> list[Word]:
+        """Word timings, or none when there is no timer or it fails."""
+        if self.word_timer is None:
+            return []
+        try:
+            return self.word_timer.time_words(vocals)
+        except LyrixError as exc:
+            log.warning("word timing skipped: %s", exc)
+        except Exception:  # never lose a song to the optional step
+            log.exception("word timing crashed; using loudness phrases only")
+        return []
 
 
 def load_analysis(workdir: Path) -> SavedAnalysis:

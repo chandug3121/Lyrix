@@ -16,9 +16,9 @@ SpeedProfile = Literal["fast", "balanced", "quality"]
 # environment variable or a constructor argument) always wins over the
 # profile. "balanced" matches the defaults the design doc budgets for.
 SPEED_PROFILES: dict[str, dict[str, object]] = {
-    "fast": {"seedvc_steps": 10, "demucs_shifts": 0, "demucs_overlap": 0.1},
-    "balanced": {"seedvc_steps": 25, "demucs_shifts": 0, "demucs_overlap": 0.25},
-    "quality": {"seedvc_steps": 40, "demucs_shifts": 1, "demucs_overlap": 0.25},
+    "fast": {"seedvc_steps": 10, "demucs_shifts": 0, "demucs_overlap": 0.1, "whisper_model": "small"},
+    "balanced": {"seedvc_steps": 25, "demucs_shifts": 0, "demucs_overlap": 0.25, "whisper_model": "large-v3"},
+    "quality": {"seedvc_steps": 40, "demucs_shifts": 1, "demucs_overlap": 0.25, "whisper_model": "large-v3"},
 }
 
 
@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     seedvc_cfg_rate: float = Field(0.7, ge=0.0, le=1.0)
     seedvc_fp16: bool = True
     seedvc_timeout: int = Field(600, ge=30)
+
+    # Word-level timing with WhisperX (song preparation only). Off, or
+    # whisperx not installed: phrases come from loudness alone.
+    word_timing: bool = True
+    whisper_model: str = "large-v3"
+    whisper_compute_type: str | None = None  # None: float16 on cuda, int8 on cpu
+    whisper_batch_size: int = Field(8, ge=1, le=64)  # lower it if transcription runs out of GPU memory
+    whisper_align_model: str | None = None  # None: WhisperX's Telugu wav2vec2 model
 
     # Housekeeping
     retention_hours: int = Field(24, ge=1)

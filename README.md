@@ -10,8 +10,8 @@ Give LyriX a Telugu song (upload a file or paste a YouTube link) and your parody
 
 1. **Fetch** the song (upload or yt-dlp).
 2. **Separate** vocals and music with Demucs.
-3. **Analyse** the singer's phrases and melody (WORLD vocoder) and pick a voice sample.
-4. **Align** each parody line to a sung phrase (or to a `[mm:ss]` timestamp you give).
+3. **Analyse** the singer's phrases and melody (WORLD vocoder), time every sung word (WhisperX, optional) and pick a voice sample.
+4. **Align** each parody line to a sung phrase (or to a `[mm:ss]` timestamp you give). With word timings, phrases are trimmed to their words, split at breaths, and a timestamp snaps to the nearest word onset.
 5. **Guide**: Telugu TTS says each line; it is stretched and retuned to the singer's melody. The TTS voice (male or female) is picked automatically from the singer's pitch.
 6. **Convert** the guide into the singer's voice with Seed-VC (zero-shot, no training).
 7. **Mix** over the instrumental and export MP3.

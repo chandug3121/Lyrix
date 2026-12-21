@@ -50,7 +50,7 @@ REFERENCE_SONG_SECONDS = 240.0  # the design doc budgets for a 4-minute song
 STAGE_BUDGET: dict[StageName, float] = {
     StageName.FETCH: 15.0,
     StageName.SEPARATE: 30.0,
-    StageName.ANALYSE: 5.0,
+    StageName.ANALYSE: 14.0,  # WORLD about 5 s, WhisperX word timing about 9 s
     StageName.ALIGN: 1.0,
     StageName.GUIDE: 25.0,
     StageName.CONVERT: 90.0,
@@ -63,7 +63,10 @@ STAGE_TIPS: dict[StageName, str] = {
         "Demucs is slow: check it runs on the GPU (LYRIX_DEVICE=cuda), keep LYRIX_DEMUCS_SHIFTS=0 "
         "and try LYRIX_DEMUCS_OVERLAP=0.1 (or LYRIX_SPEED=fast)."
     ),
-    StageName.ANALYSE: "WORLD pitch tracking runs on the CPU: plug the laptop in and use the high performance power plan.",
+    StageName.ANALYSE: (
+        "WORLD pitch tracking runs on the CPU: plug the laptop in and use the high performance power plan. "
+        "Word timing (WhisperX) is the other part: try LYRIX_WHISPER_MODEL=medium or small."
+    ),
     StageName.ALIGN: "Alignment should take no time at all; please report this one.",
     StageName.GUIDE: (
         "The guide vocal is slow: raise LYRIX_TTS_WORKERS (edge-tts waits on the network), "
@@ -316,6 +319,7 @@ class SmokeTest:
             demucs_shifts=settings.demucs_shifts,
             demucs_overlap=settings.demucs_overlap,
             tts=settings.tts_engine,
+            word_timing=settings.whisper_model if settings.word_timing else "off",
         )
 
         pipelines = self.pipelines

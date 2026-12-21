@@ -38,6 +38,8 @@ class FakeConv(VoiceConverter, LoadCounter):
 
 
 def settings(**kw):
+    # The word timer has its own tests below; leave it out of the rest.
+    kw.setdefault("word_timing", False)
     return Settings(_env_file=None, **kw)
 
 

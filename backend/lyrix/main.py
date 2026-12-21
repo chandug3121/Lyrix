@@ -57,7 +57,7 @@ def build_pipelines(settings: Settings, registry: ModelRegistry) -> dict[JobKind
         [
             FetchStage(settings, downloader=YtDlpDownloader()),
             SeparateStage(registry.separator),
-            AnalyseStage(WorldPitchTracker()),
+            AnalyseStage(WorldPitchTracker(), word_timer=registry.word_timer),
         ],
     )
     parody = Pipeline(

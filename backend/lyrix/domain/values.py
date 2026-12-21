@@ -106,6 +106,27 @@ class LyricLine:
         return self.end - self.start
 
 
+@dataclass(frozen=True)
+class Word:
+    """One word the original singer sings, with when it starts and ends.
+
+    ``score`` is the aligner's confidence (0 to 1) when it gives one.
+    """
+
+    text: str
+    start: float
+    end: float
+    score: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.start < 0 or self.end < self.start:
+            raise ValueError(f"invalid word timing {self.start}-{self.end}")
+
+    @property
+    def middle(self) -> float:
+        return (self.start + self.end) / 2
+
+
 # Sung ranges overlap, but ~200 Hz splits most leads: male singers mostly
 # sit below it, female singers above it.
 VOICE_SPLIT_HZ = 200.0
