@@ -32,6 +32,10 @@ class AnalysisError(LyrixError):
     user_message = "We couldn't hear any singing in this song."
 
 
+class WordTimingError(LyrixError):
+    user_message = "Couldn't time the words in this song."
+
+
 class AlignmentError(LyrixError):
     user_message = "Couldn't match your lyrics to the song."
 

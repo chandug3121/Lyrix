@@ -8,13 +8,18 @@ Rules, in priority order:
 2. Lines without a timestamp are given the singer's phrases in order.
    When there are more phrases than lines, the neighbouring phrases with
    the smallest gap are merged; when there are fewer, the longest
-   phrases are split in half. This keeps each line on real sung audio.
+   phrases are split in two. This keeps each line on real sung audio.
+   With word timings the split falls in the longest pause between words
+   near the middle of the phrase (so no word is cut), otherwise at the
+   exact middle.
 3. If a run of untimed lines has no phrases to use, its time window is
    split evenly.
 
 ``AlignStage`` runs this in the parody pipeline: it reads the song's
 phrases, aligns the job's ``lyrics`` param and writes ``lines.json``,
-which the guide stage reads.
+which the guide stage reads. When the song was prepared with word
+timings (``words.json``), timestamps within 0.3 s of a word onset snap to
+it and phrase splits follow the pauses between words.
 """
 
 from __future__ import annotations
@@ -23,13 +28,15 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Sequence
 
 from ..domain.errors import AlignmentError
 from ..domain.models import StageName
-from ..domain.values import LyricLine, Phrase
+from ..domain.values import LyricLine, Phrase, Word
 from ..jobs.pipeline import JobContext, Stage
 from .analyse import load_analysis
 from .separate import INSTRUMENTAL_FILE
+from .wordtiming import Break, best_break, load_words, snap_to_word, word_breaks
 
 LINES_FILE = "lines.json"
 
@@ -61,8 +68,12 @@ def parse_lyrics(raw: str) -> list[ParsedLine]:
     return lines
 
 
-def fit_phrases(count: int, phrases: list[Phrase]) -> list[Phrase]:
-    """Merge or split ``phrases`` until there are exactly ``count`` of them."""
+def fit_phrases(count: int, phrases: list[Phrase], breaks: Sequence[Break] = ()) -> list[Phrase]:
+    """Merge or split ``phrases`` until there are exactly ``count`` of them.
+
+    ``breaks`` (pauses between the singer's words) pick where a phrase is
+    split; without one near its middle it is split at the middle.
+    """
     if count <= 0 or not phrases:
         return []
     spans = sorted(phrases, key=lambda p: p.start)
@@ -73,7 +84,8 @@ def fit_phrases(count: int, phrases: list[Phrase]) -> list[Phrase]:
     while len(spans) < count:
         k = max(range(len(spans)), key=lambda q: spans[q].length)
         p = spans[k]
-        mid = (p.start + p.end) / 2
+        cut = best_break(p, breaks)
+        mid = cut if cut is not None else (p.start + p.end) / 2
         spans[k : k + 1] = [Phrase(p.start, mid), Phrase(mid, p.end)]
     return spans
 
@@ -86,12 +98,25 @@ def _even_split(count: int, lo: float, hi: float) -> list[Phrase]:
 class LyricAligner:
     """Turns raw lyrics plus detected phrases into timed ``LyricLine``s."""
 
-    def __init__(self, gap: float = 0.15, min_line: float = 0.4, default_anchor_length: float = 3.0) -> None:
+    def __init__(
+        self,
+        gap: float = 0.15,
+        min_line: float = 0.4,
+        default_anchor_length: float = 3.0,
+        snap_reach: float = 0.3,
+    ) -> None:
         self.gap = gap
+        self.snap_reach = snap_reach
         self.min_line = min_line
         self.default_anchor_length = default_anchor_length
 
-    def align(self, raw_lyrics: str, phrases: list[Phrase], song_length: float) -> list[LyricLine]:
+    def align(
+        self,
+        raw_lyrics: str,
+        phrases: list[Phrase],
+        song_length: float,
+        words: Sequence[Word] = (),
+    ) -> list[LyricLine]:
         if song_length <= 0:
             raise AlignmentError("song_length must be positive")
         parsed = parse_lyrics(raw_lyrics)
@@ -106,11 +131,12 @@ class LyricAligner:
 
         phrases = sorted((p for p in phrases if p.start < song_length), key=lambda p: p.start)
         spans: list[Phrase | None] = [None] * len(parsed)
+        breaks = word_breaks(words)
 
         # 1. Timestamped lines.
         anchors = [i for i, line in enumerate(parsed) if line.timestamp is not None]
         for i in anchors:
-            start = parsed[i].timestamp  # type: ignore[assignment]
+            start = snap_to_word(parsed[i].timestamp, words, self.snap_reach)  # type: ignore[arg-type]
             home = next((p for p in phrases if p.start <= start < p.end), None)
             end = home.end if home else start + self.default_anchor_length
             spans[i] = Phrase(start, min(end, song_length))
@@ -136,7 +162,7 @@ class LyricAligner:
                 for p in phrases
                 if p.end > lo and p.start < hi and min(p.end, hi) - max(p.start, lo) >= self.min_line
             ]
-            chosen = fit_phrases(j - i, window) if window else _even_split(j - i, lo, hi)
+            chosen = fit_phrases(j - i, window, breaks) if window else _even_split(j - i, lo, hi)
             spans[i:j] = chosen
             i = j
 
@@ -182,8 +208,10 @@ class AlignStage(Stage):
         analysis = load_analysis(ctx.song_dir)
         song_length = ctx.clip(ctx.song_dir / INSTRUMENTAL_FILE).duration
         report(30)
-        lines = self.aligner.align(str(ctx.param("lyrics") or ""), analysis.phrases, song_length)
+        words = load_words(ctx.song_dir)
+        lines = self.aligner.align(str(ctx.param("lyrics") or ""), analysis.phrases, song_length, words)
         ctx.workdir.mkdir(parents=True, exist_ok=True)
         save_lines(ctx.workdir, lines)
         ctx.meta["line_count"] = len(lines)
+        ctx.meta["word_timed"] = bool(words)
         return lines

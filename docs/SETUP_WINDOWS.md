@@ -56,7 +56,18 @@ pip install demucs pyworld
 pip install -r requirements.txt
 ```
 
-If `pyworld` tries to compile and fails, install "Desktop development with C++" from the Visual Studio Build Tools and run the command again. Optional for offline TTS (`LYRIX_TTS_ENGINE=mms`): `pip install transformers uroman`.
+If `pyworld` tries to compile and fails, install "Desktop development with C++" from the Visual Studio Build Tools and run the command again.
+
+### WhisperX (word timing, optional but recommended)
+
+WhisperX times every sung word in the original vocal, so parody lines start on a word and never split one in half. Install it last, after Seed-VC's torch is in place:
+
+```powershell
+pip install whisperx
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+```
+
+If the second line now prints `False` or a different torch version, pip replaced Seed-VC's CUDA torch: reinstall it as in the step above. If you can't make the two agree, set `LYRIX_WORD_TIMING=false`; LyriX then places lines from the loudness of the vocal alone, as before. The first song you prepare downloads the Whisper model and the Telugu aligner (`anuragshas/wav2vec2-large-xlsr-53-telugu`), about 3 GB together for `large-v3`. Optional for offline TTS (`LYRIX_TTS_ENGINE=mms`): `pip install transformers uroman`.
 
 Check the test suite still passes in this venv:
 
@@ -84,6 +95,7 @@ LYRIX_SPEED=balanced
 | `LYRIX_SEEDVC_STEPS` | 10 | 25 | 40 | Diffusion steps: the biggest lever on render time. Below 10 the voice gets rough |
 | `LYRIX_DEMUCS_SHIFTS` | 0 | 0 | 1 | Each shift is a full extra Demucs pass, for a slightly cleaner vocal |
 | `LYRIX_DEMUCS_OVERLAP` | 0.1 | 0.25 | 0.25 | Overlap between Demucs chunks |
+| `LYRIX_WHISPER_MODEL` | `small` | `large-v3` | `large-v3` | Whisper model for word timing (song preparation only). `small` is quicker and lighter on memory, but finds fewer words |
 
 Other knobs that matter for speed:
 
@@ -93,6 +105,9 @@ Other knobs that matter for speed:
 | `LYRIX_DEMUCS_SEGMENT` | model default | Seconds per Demucs chunk. Lower it (e.g. `5`) only if separation runs out of GPU memory |
 | `LYRIX_DEMUCS_MODEL` | `htdemucs` | `htdemucs_ft` is a bit cleaner and about 4x slower |
 | `LYRIX_SEEDVC_FP16` | `true` | Half precision; keep it on for the 3060 |
+| `LYRIX_WORD_TIMING` | `true` | Time the singer's words with WhisperX while preparing a song. `false` skips it |
+| `LYRIX_WHISPER_BATCH_SIZE` | `8` | Lower it (e.g. `4`) if word timing runs out of GPU memory |
+| `LYRIX_WHISPER_COMPUTE_TYPE` | `float16` on GPU | `int8_float16` saves memory at a small cost in accuracy |
 
 The first run downloads the Demucs and Seed-VC weights (a few GB) into your user cache; later runs start in seconds.
 
@@ -114,14 +129,14 @@ Model loading (once at server start): 21.4 s
 stage        clip s   4-min s   budget
 fetch           0.6       4.8       15
 separate        3.1      24.8       30
-analyse         0.5       4.0        5
+analyse         1.4      11.2       14
 align           0.0       0.0        1
 guide           2.4      19.2       25
 convert         9.8      78.4       90
 mix             0.4       3.2        5
-total          16.8     134.4      180
+total          17.7     141.6      180
 
-PASS: a 4-minute song should take about 134 s (target 180 s).
+PASS: a 4-minute song should take about 142 s (target 180 s).
 ```
 
 (Illustrative numbers. Run it and keep your real output.) The "4-min s" column scales each stage to a 4-minute song, which is what the 3-minute target is for. The exit code is 0 for a pass, 1 for over budget, 2 if a stage failed.
@@ -142,9 +157,10 @@ Useful flags:
 The report marks the slow stages and prints a tip for each. In order of payoff:
 
 1. **convert slow**: lower `LYRIX_SEEDVC_STEPS` (try 15, then `LYRIX_SPEED=fast`). Listen to `--out` each time: pick the lowest steps that still sound like the singer.
-2. **separate slow**: make sure the "Engines" line says `separator=demucs` (not `centre-cancel`) and that the GPU line is there. Keep `LYRIX_DEMUCS_SHIFTS=0`.
-3. **guide slow**: raise `LYRIX_TTS_WORKERS` to 8, or switch to `LYRIX_TTS_ENGINE=mms` on a slow connection.
-4. **everything slow**: the laptop is probably on battery or in a power-saving mode. Plug it in, pick the "Best performance" power mode, and make sure the NVIDIA GPU (not the integrated one) is used for `python.exe` in Settings > System > Display > Graphics.
+2. **analyse slow**: that is mostly WhisperX. Try `LYRIX_WHISPER_MODEL=medium` (or `small`), or `LYRIX_WORD_TIMING=false` to compare.
+3. **separate slow**: make sure the "Engines" line says `separator=demucs` (not `centre-cancel`) and that the GPU line is there. Keep `LYRIX_DEMUCS_SHIFTS=0`.
+4. **guide slow**: raise `LYRIX_TTS_WORKERS` to 8, or switch to `LYRIX_TTS_ENGINE=mms` on a slow connection.
+5. **everything slow**: the laptop is probably on battery or in a power-saving mode. Plug it in, pick the "Best performance" power mode, and make sure the NVIDIA GPU (not the integrated one) is used for `python.exe` in Settings > System > Display > Graphics.
 
 ## 5. Run the app
 

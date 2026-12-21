@@ -1,7 +1,7 @@
 """One place that owns the heavy models for the whole process.
 
-``ModelRegistry`` builds the Demucs separator and the Seed-VC converter
-from ``Settings`` the first time they are asked for, and ``warm_up()``
+``ModelRegistry`` builds the Demucs separator, the Seed-VC converter and
+the WhisperX word timer (unless ``LYRIX_WORD_TIMING=false``) from ``Settings`` the first time they are asked for, and ``warm_up()``
 loads their weights onto the GPU at startup so the first user doesn't
 wait for it. The GPU worker runs one job at a time, so the models are
 shared by every job without locking.
@@ -22,11 +22,13 @@ from ..config import Settings, get_settings
 from ..domain.errors import LyrixError
 from .converter import SeedVcConverter, SeedVcOptions, VoiceConverter
 from .separator import DemucsSeparator, FallbackSeparator, Separator, default_separator
+from .words import WhisperXTimer, WordTimer
 
 log = logging.getLogger(__name__)
 
 SeparatorFactory = Callable[[Settings], Separator]
 ConverterFactory = Callable[[Settings], VoiceConverter]
+WordTimerFactory = Callable[[Settings], "WordTimer | None"]
 
 
 def build_separator(settings: Settings) -> Separator:
@@ -50,6 +52,18 @@ def build_converter(settings: Settings) -> VoiceConverter:
     )
 
 
+def build_word_timer(settings: Settings) -> WordTimer | None:
+    if not settings.word_timing:
+        return None
+    return WhisperXTimer(
+        device=settings.device,
+        model_name=settings.whisper_model,
+        compute_type=settings.whisper_compute_type,
+        batch_size=settings.whisper_batch_size,
+        align_model=settings.whisper_align_model,
+    )
+
+
 @dataclass
 class WarmUpReport:
     """What ``warm_up`` managed to load; ``ok`` is False if anything failed."""
@@ -68,10 +82,14 @@ class ModelRegistry:
         settings: Settings,
         separator_factory: SeparatorFactory = build_separator,
         converter_factory: ConverterFactory = build_converter,
+        word_timer_factory: WordTimerFactory = build_word_timer,
     ) -> None:
         self.settings = settings
         self._separator_factory = separator_factory
         self._converter_factory = converter_factory
+        self._word_timer_factory = word_timer_factory
+        self._word_timer: WordTimer | None = None
+        self._word_timer_built = False
         self._separator: Separator | None = None
         self._converter: VoiceConverter | None = None
         self._lock = threading.Lock()
@@ -90,6 +108,15 @@ class ModelRegistry:
                 self._converter = self._converter_factory(self.settings)
             return self._converter
 
+    @property
+    def word_timer(self) -> WordTimer | None:
+        """None when word timing is turned off."""
+        with self._lock:
+            if not self._word_timer_built:
+                self._word_timer = self._word_timer_factory(self.settings)
+                self._word_timer_built = True
+            return self._word_timer
+
     def warm_up(self) -> WarmUpReport:
         """Load model weights now. Never raises: a model that fails to load is
         logged and reported, and the job that needs it fails with a friendly
@@ -97,7 +124,10 @@ class ModelRegistry:
         report = WarmUpReport()
         sep = self.separator
         demucs = sep.primary if isinstance(sep, FallbackSeparator) else sep
-        targets = [("separator", demucs), ("converter", self.converter)]
+        targets: list[tuple[str, object]] = [("separator", demucs), ("converter", self.converter)]
+        timer = self.word_timer
+        if timer is not None:
+            targets.append(("word timer", timer))
         for label, engine in targets:
             load = getattr(engine, "load", None)
             if load is None:
@@ -106,6 +136,10 @@ class ModelRegistry:
             if isinstance(engine, DemucsSeparator) and not engine.available():
                 report.failed[label] = "demucs is not installed"
                 log.warning("demucs not installed; separation will use centre-cancel")
+                continue
+            if isinstance(engine, WhisperXTimer) and not engine.available():
+                report.failed[label] = "whisperx is not installed"
+                log.warning("whisperx not installed; phrases will come from loudness only")
                 continue
             try:
                 load()
