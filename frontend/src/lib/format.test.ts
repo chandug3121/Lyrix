@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, formatEta, formatTime, plural } from "./format";
+import { formatDuration, formatEta, formatTime, plural, formatPreciseTime } from "./format";
 
 describe("formatTime", () => {
   it("shows minutes and zero-padded seconds", () => {
@@ -36,5 +36,13 @@ describe("formatEta", () => {
     expect(formatEta(3)).toBe("about 5 s");
     expect(formatEta(43)).toBe("about 45 s");
     expect(formatEta(150)).toBe("about 3 min");
+  });
+});
+
+describe("formatPreciseTime", () => {
+  it("shows hundredths and carries into minutes", () => {
+    expect(formatPreciseTime(75.4)).toBe("1:15.40");
+    expect(formatPreciseTime(59.999)).toBe("1:00.00");
+    expect(formatPreciseTime(-1)).toBe("0:00.00");
   });
 });

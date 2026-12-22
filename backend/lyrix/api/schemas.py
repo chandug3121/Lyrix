@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..domain.models import JobStatus, StageName
 
@@ -24,6 +24,26 @@ class PhraseOut(BaseModel):
     end: float
 
 
+class PhraseIn(BaseModel):
+    start: float = Field(allow_inf_nan=False)
+    end: float = Field(allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "PhraseIn":
+        if self.start < 0 or self.end <= self.start:
+            raise ValueError("Each phrase must end after it starts.")
+        return self
+
+
+class PhrasesRequest(BaseModel):
+    phrases: list[PhraseIn] = Field(max_length=5000)
+
+
+class PhrasesOut(BaseModel):
+    phrases: list[PhraseOut]
+    phrases_edited: bool
+
+
 class SongOut(BaseModel):
     song_id: str
     status: JobStatus
@@ -33,6 +53,7 @@ class SongOut(BaseModel):
     duration: float | None
     phrase_count: int | None
     phrases: list[PhraseOut]
+    phrases_edited: bool = False
     queue_position: int | None = None
     error: str | None
 

@@ -1,6 +1,9 @@
 import { useRef, useState, type RefObject } from "react";
 import type { Phrase, Song } from "../api/types";
+import type { PhraseEdits } from "../hooks/usePhraseEdits";
 import { formatDuration, formatTime, plural } from "../lib/format";
+import { songLength } from "../lib/phrases";
+import { PhraseEditor } from "./PhraseEditor";
 
 interface Props {
   song: Song;
@@ -9,14 +12,11 @@ interface Props {
   onStartOver: () => void;
   /** Lets a parent (the lyrics editor) read the player's current time. */
   audioRef?: RefObject<HTMLAudioElement | null>;
+  /** Turns on the phrase editor. */
+  edits?: PhraseEdits;
 }
 
-function songLength(song: Song): number {
-  const lastEnd = song.phrases.reduce((max, p) => Math.max(max, p.end), 0);
-  return Math.max(song.duration ?? 0, lastEnd, 1);
-}
-
-export function PhraseView({ song, instrumentalSrc, onStartOver, audioRef }: Props) {
+export function PhraseView({ song, instrumentalSrc, onStartOver, audioRef, edits }: Props) {
   const ownAudio = useRef<HTMLAudioElement>(null);
   const audio = audioRef ?? ownAudio;
   const [selected, setSelected] = useState<number | null>(null);
@@ -62,8 +62,10 @@ export function PhraseView({ song, instrumentalSrc, onStartOver, audioRef }: Pro
 
           <p className="text-sm text-slate-400">
             Each phrase is one line the singer sings. Write one new lyric line for each phrase below.
-            Click a phrase to hear the music at that point.
+            Click a phrase to hear the music at that point{edits ? " and to adjust where it starts and ends" : ""}.
           </p>
+
+          {edits && <PhraseEditor song={song} index={selected} edits={edits} />}
 
           <ol className="grid gap-2 sm:grid-cols-2" aria-label="Sung phrases">
             {song.phrases.map((p) => (

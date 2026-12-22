@@ -14,6 +14,6 @@ Full design: see the design doc linked in the README.
 - [x] Day 9: Frontend: lyrics editor (with optional timestamps), render progress, preview player, download
 - [x] Day 10: `scripts/smoke.py` GPU end-to-end timing test, speed tuning for the 3-minute target, setup guide for Windows + RTX 3060
 - [x] Day 11: Word-level timing with WhisperX for tighter alignment
-- [ ] Day 12: Phrase editor in the UI (drag line boundaries)
+- [x] Day 12: Phrase editor in the UI (drag line boundaries)
 - [ ] Day 13: Dockerfile with CUDA, docker-compose
 - [ ] Day 14: Rate limiting, "AI parody" label, takedown contact page (pre-launch)

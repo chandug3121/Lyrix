@@ -6,6 +6,13 @@ export function formatTime(seconds: number | null | undefined): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+/** 75.4 -> "1:15.40", for placing phrase edges. */
+export function formatPreciseTime(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds * 100));
+  const m = Math.floor(total / 6000);
+  return `${m}:${((total % 6000) / 100).toFixed(2).padStart(5, "0")}`;
+}
+
 export function formatDuration(seconds: number): string {
   return `${Math.max(0, seconds).toFixed(1)} s`;
 }

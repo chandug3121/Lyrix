@@ -11,6 +11,7 @@ export function makeSong(overrides: Partial<Song> = {}): Song {
     duration: null,
     phrase_count: null,
     phrases: [],
+    phrases_edited: false,
     queue_position: 0,
     error: null,
     ...overrides,

@@ -131,6 +131,36 @@ describe("App: lyrics to parody", () => {
     expect(await screen.findByLabelText("New lyrics")).toHaveValue("ఒకటి\nరెండు\nమూడు");
   });
 
+  it("saves moved phrases before rendering and keeps them on the way back", async () => {
+    window.history.replaceState(null, "", "/?song=abc123");
+    const calls: string[] = [];
+    mockFetch((url, init) => {
+      if (init?.method) calls.push(`${init.method} ${url}`);
+      if (init?.method === "PUT") {
+        const { phrases } = JSON.parse(init.body as string) as { phrases: object[] };
+        return jsonResponse({ phrases: phrases.map((p, index) => ({ index, ...p })), phrases_edited: true });
+      }
+      if (init?.method === "POST") return jsonResponse({ parody_id: "p1", status: "queued", queue_position: 0 }, 202);
+      return jsonResponse(url === "/api/parodies/p1" ? doneParody() : doneSong());
+    });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    render(<App />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /^Phrase 1/ }));
+    screen.getByRole("slider", { name: "Phrase 1 start" }).focus();
+    await user.keyboard("{Shift>}{ArrowRight}{ArrowRight}{/Shift}");
+    await user.type(screen.getByLabelText("New lyrics"), "ఒకటి");
+    await user.click(screen.getByRole("button", { name: "Make my parody" }));
+
+    await screen.findByRole("link", { name: "Download MP3" });
+    expect(calls.at(-1)).toBe("POST /api/songs/abc123/parodies");
+    expect(calls.at(-2)).toBe("PUT /api/songs/abc123/phrases");
+
+    await user.click(screen.getByRole("button", { name: "Change the lyrics and make it again" }));
+    expect(await screen.findByRole("button", { name: /^Phrase 1/ })).toHaveTextContent("0:11 to 0:14 · 3.5 s");
+  });
+
   it("resumes a parody from the address bar", async () => {
     window.history.replaceState(null, "", "/?song=abc123&parody=p1");
     routes([jsonResponse(doneParody())]);
