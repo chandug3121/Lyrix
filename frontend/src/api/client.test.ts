@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { jsonResponse, makeSong, mockFetch } from "../test/fixtures";
-import { ApiError, apiUrl, createSong, GENERIC_ERROR, getHealth, getSong, instrumentalUrl, NETWORK_ERROR, normaliseBase, userMessage } from "./client";
+import { ApiError, apiUrl, createSong, GENERIC_ERROR, getHealth, getSong, resetPhrases, savePhrases, instrumentalUrl, NETWORK_ERROR, normaliseBase, userMessage } from "./client";
 
 describe("createSong", () => {
   it("uploads the file as multipart form data", async () => {
@@ -98,5 +98,24 @@ describe("apiUrl", () => {
   it("tidies the configured base", () => {
     expect(normaliseBase(" https://api.example.com/ ")).toBe("https://api.example.com");
     expect(normaliseBase(undefined)).toBe("");
+  });
+});
+
+describe("phrase edits", () => {
+  it("sends only the times of each phrase", async () => {
+    const reply = { phrases: [{ index: 0, start: 1, end: 2.5 }], phrases_edited: true };
+    const fetch = mockFetch(jsonResponse(reply));
+    await expect(savePhrases("a b", reply.phrases)).resolves.toEqual(reply);
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("/api/songs/a%20b/phrases");
+    expect(init!.method).toBe("PUT");
+    expect(JSON.parse(init!.body as string)).toEqual({ phrases: [{ start: 1, end: 2.5 }] });
+  });
+
+  it("resets with DELETE", async () => {
+    const fetch = mockFetch(jsonResponse({ phrases: [], phrases_edited: false }));
+    await resetPhrases("abc");
+    expect(fetch.mock.calls[0]![0]).toBe("/api/songs/abc/phrases");
+    expect(fetch.mock.calls[0]![1]!.method).toBe("DELETE");
   });
 });

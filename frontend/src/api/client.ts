@@ -1,7 +1,7 @@
 // Typed calls to the LyriX REST API. Every error the server sends is
 // {"detail": "<a sentence for the user>"}; ApiError carries that sentence.
 
-import type { Health, Parody, ParodyCreated, ParodyRequest, Song, SongCreated } from "./types";
+import type { Health, Parody, ParodyCreated, ParodyRequest, Phrase, PhrasesResult, Song, SongCreated } from "./types";
 
 export const NETWORK_ERROR = "We couldn't reach LyriX. Please check that the server is running and try again.";
 export const GENERIC_ERROR = "Something went wrong. Please try again.";
@@ -78,6 +78,21 @@ export function getSong(songId: string, signal?: AbortSignal): Promise<Song> {
 
 export function instrumentalUrl(songId: string): string {
   return apiUrl(`/api/songs/${encodeURIComponent(songId)}/instrumental`);
+}
+
+const phrasesPath = (songId: string) => `/api/songs/${encodeURIComponent(songId)}/phrases`;
+
+export function savePhrases(songId: string, phrases: readonly Phrase[]): Promise<PhrasesResult> {
+  return request<PhrasesResult>(phrasesPath(songId), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phrases: phrases.map(({ start, end }) => ({ start, end })) }),
+  });
+}
+
+/** Brings back the phrases LyriX detected. */
+export function resetPhrases(songId: string): Promise<PhrasesResult> {
+  return request<PhrasesResult>(phrasesPath(songId), { method: "DELETE" });
 }
 
 export function createParody(songId: string, body: ParodyRequest, signal?: AbortSignal): Promise<ParodyCreated> {

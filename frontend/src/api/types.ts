@@ -20,6 +20,12 @@ export interface Phrase {
   end: number;
 }
 
+/** Reply to PUT and DELETE /api/songs/{id}/phrases. */
+export interface PhrasesResult {
+  phrases: Phrase[];
+  phrases_edited: boolean;
+}
+
 export interface Song {
   song_id: string;
   status: JobStatus;
@@ -29,6 +35,8 @@ export interface Song {
   duration: number | null;
   phrase_count: number | null;
   phrases: Phrase[];
+  /** True when the user has moved phrase boundaries. */
+  phrases_edited: boolean;
   queue_position?: number | null;
   error: string | null;
 }

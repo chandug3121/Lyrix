@@ -8,6 +8,7 @@ import { PreparationProgress } from "./components/PreparationProgress";
 import { RenderProgress } from "./components/RenderProgress";
 import { SongInput } from "./components/SongInput";
 import { useLyricsDraft } from "./hooks/useLyricsDraft";
+import { usePhraseEdits, type PhraseEdits } from "./hooks/usePhraseEdits";
 import { useParody } from "./hooks/useParody";
 import { useRoute } from "./hooks/useRoute";
 import { useSong } from "./hooks/useSong";
@@ -24,8 +25,9 @@ function NotFound({ message, action, onAction }: { message: string | null; actio
 }
 
 /** A prepared song: its phrases and music player, with the lyrics editor below. */
-function SongWorkspace({ song, onStartOver, onParody }: {
+function SongWorkspace({ song, edits, onStartOver, onParody }: {
   song: Song;
+  edits: PhraseEdits;
   onStartOver: () => void;
   onParody: (parodyId: string) => void;
 }) {
@@ -33,13 +35,20 @@ function SongWorkspace({ song, onStartOver, onParody }: {
   const [draft, setDraft] = useLyricsDraft(song.song_id);
 
   const submit = async (request: ParodyRequest) => {
+    await edits.flush(); // the render reads the phrases from the server
     const created = await createParody(song.song_id, request);
     onParody(created.parody_id);
   };
 
   return (
     <div className="space-y-8">
-      <PhraseView song={song} instrumentalSrc={instrumentalUrl(song.song_id)} onStartOver={onStartOver} audioRef={audio} />
+      <PhraseView
+        song={song}
+        instrumentalSrc={instrumentalUrl(song.song_id)}
+        onStartOver={onStartOver}
+        audioRef={audio}
+        edits={edits}
+      />
       <LyricsEditor
         song={song}
         draft={draft}
@@ -67,7 +76,10 @@ function ParodyScreen({ parodyId, song, onEditLyrics, onStartOver }: {
 
 export default function App() {
   const { songId, parodyId, openSong, openParody } = useRoute();
-  const { song, error, stopped } = useSong(songId);
+  const { song: loadedSong, error, stopped } = useSong(songId);
+  // kept here, not in SongWorkspace, so edits survive a visit to the parody screen
+  const edits = usePhraseEdits(loadedSong);
+  const song = edits.song;
 
   const submit = async (source: SongSource) => {
     const created = await createSong(source);
@@ -82,7 +94,7 @@ export default function App() {
   } else if (parodyId) {
     body = <ParodyScreen parodyId={parodyId} song={song} onEditLyrics={editLyrics} onStartOver={startOver} />;
   } else if (song?.status === "done") {
-    body = <SongWorkspace song={song} onStartOver={startOver} onParody={openParody} />;
+    body = <SongWorkspace song={song} edits={edits} onStartOver={startOver} onParody={openParody} />;
   } else if (stopped && !song) {
     // the server doesn't know this song (expired link, typo in the URL)
     body = <NotFound message={error} action="Add a song" onAction={startOver} />;

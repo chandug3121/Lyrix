@@ -78,7 +78,9 @@ On startup it creates the SQLite database (`data/lyrix.db`), starts the GPU work
 | Method | Path | Body | Returns |
 | --- | --- | --- | --- |
 | POST | `/api/songs` | multipart: `file` or `youtube_url` | 202 `{song_id, status, queue_position}` |
-| GET | `/api/songs/{song_id}` | | `{status, stage, progress, title, duration, phrase_count, phrases, queue_position, error}` |
+| GET | `/api/songs/{song_id}` | | `{status, stage, progress, title, duration, phrase_count, phrases, phrases_edited, queue_position, error}` |
+| PUT | `/api/songs/{song_id}/phrases` | JSON `{phrases: [{start, end}]}`: same number of phrases, in order, no overlaps, each at least 0.5 s | `{phrases, phrases_edited}` |
+| DELETE | `/api/songs/{song_id}/phrases` | | the detected phrases again: `{phrases, phrases_edited: false}` |
 | GET | `/api/songs/{song_id}/instrumental` | | MP3 of the music without vocals |
 | POST | `/api/songs/{song_id}/parodies` | JSON `{lyrics, pitch_shift, vocal_gain_db}` (both -12 to 12) | 202 `{parody_id, status, queue_position}` |
 | GET | `/api/parodies/{parody_id}` | | `{status, stage, progress, queue_position, eta_seconds, timings, error, download_url}` |
@@ -98,6 +100,8 @@ npm run build      # static files in frontend/dist
 ```
 
 Start the API server first (see above). Set `LYRIX_API_URL` if it runs somewhere other than `http://localhost:8000`. The page lets you upload a song or paste a YouTube link, shows the preparation steps and queue position (polling every 2 s), then lists the sung phrases on a timeline; click a phrase to hear the music at that point.
+
+If a phrase starts or ends in the wrong place, click it and drag its edges in the zoomed-in strip (or focus an edge and use the arrow keys: 0.05 s a step, 0.5 s with Shift). Changes save by themselves, the lyric line placed on that phrase follows them, and "Reset all phrases" brings back what LyriX detected.
 
 Below the phrases is the lyrics editor: one Telugu line per phrase, or start a line with `[mm:ss]` to place it yourself ("Stamp line" inserts the music player's current time on the line under the cursor). It shows how your lines will be matched to the phrases (same rule as the server's `LyricAligner`), checks the lyrics before sending, and has optional pitch shift and voice volume sliders. Drafts are kept in the browser per song. After "Make my parody" the page shows the render steps with a time estimate, then a preview player and a Download MP3 button. The song and parody ids are kept in the address bar (`?song=...&parody=...`), so a reload picks up where you were and Back returns to the lyrics.
 

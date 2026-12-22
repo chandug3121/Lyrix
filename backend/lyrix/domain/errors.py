@@ -36,6 +36,10 @@ class WordTimingError(LyrixError):
     user_message = "Couldn't time the words in this song."
 
 
+class PhraseEditError(LyrixError):
+    user_message = "Couldn't save your phrase changes. Please try again."
+
+
 class AlignmentError(LyrixError):
     user_message = "Couldn't match your lyrics to the song."
 

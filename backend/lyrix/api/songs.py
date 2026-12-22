@@ -1,9 +1,8 @@
 """``/api/songs``: start song preparation, poll it, get the instrumental,
-and start a parody of a prepared song."""
+move its phrase boundaries, and start a parody of a prepared song."""
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Annotated
@@ -13,13 +12,14 @@ from fastapi.responses import FileResponse
 
 from ..domain.errors import LyrixError
 from ..domain.models import JobStatus, Song, SourceKind
+from ..domain.values import Phrase
 from ..engines.youtube import is_youtube_url
 from ..jobs.pipeline import JobKind
-from ..stages.analyse import PHRASES_FILE
 from ..stages.fetch import ALLOWED_EXTENSIONS, UploadSource, YouTubeSource
+from ..stages.phrases import SongPhrases, load_phrases, reset_phrases, save_phrases
 from .deps import Services, services
 from .parodies import download_name, queue_parody
-from .schemas import ParodyCreated, ParodyRequest, PhraseOut, SongCreated, SongOut
+from .schemas import ParodyCreated, ParodyRequest, PhraseOut, PhrasesOut, PhrasesRequest, SongCreated, SongOut
 
 log = logging.getLogger(__name__)
 
@@ -85,20 +85,24 @@ async def create_song(
     return SongCreated(song_id=song.id, status=JobStatus.QUEUED, queue_position=ahead if ahead is not None else position - 1)
 
 
-def _phrases(svc: Services, song: Song) -> list[PhraseOut]:
-    if song.status is not JobStatus.DONE:
-        return []
-    try:
-        meta = json.loads((svc.files.song_dir(song.id) / PHRASES_FILE).read_text(encoding="utf-8"))
-        return [PhraseOut(index=i, start=p["start"], end=p["end"]) for i, p in enumerate(meta["phrases"])]
-    except (OSError, ValueError, KeyError, TypeError):
-        log.warning("phrases unreadable for song %s", song.id)
-        return []
+def _phrases_out(result: SongPhrases) -> PhrasesOut:
+    rows = [PhraseOut(index=i, start=p.start, end=p.end) for i, p in enumerate(result.phrases)]
+    return PhrasesOut(phrases=rows, phrases_edited=result.edited)
+
+
+def _phrases(svc: Services, song: Song) -> PhrasesOut:
+    if song.status is JobStatus.DONE:
+        try:
+            return _phrases_out(load_phrases(svc.files.song_dir(song.id)))
+        except LyrixError as exc:
+            log.warning("phrases unreadable for song %s: %s", song.id, exc)
+    return PhrasesOut(phrases=[], phrases_edited=False)
 
 
 @router.get("/{song_id}", response_model=SongOut)
 def read_song(song_id: str, svc: Annotated[Services, Depends(services)]) -> SongOut:
     song = get_song(song_id, svc)
+    current = _phrases(svc, song)
     return SongOut(
         song_id=song.id,
         status=song.status,
@@ -107,7 +111,8 @@ def read_song(song_id: str, svc: Annotated[Services, Depends(services)]) -> Song
         title=song.title,
         duration=song.duration_s,
         phrase_count=song.phrase_count,
-        phrases=_phrases(svc, song),
+        phrases=current.phrases,
+        phrases_edited=current.phrases_edited,
         queue_position=svc.jobs_ahead(song.id) if song.status is JobStatus.QUEUED else None,
         error=song.error,
     )
@@ -118,6 +123,28 @@ def require_prepared(song: Song) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This song couldn't be prepared. Please add it again.")
     if song.status is not JobStatus.DONE:
         raise HTTPException(status.HTTP_409_CONFLICT, "This song is still being prepared. Please wait a moment.")
+
+
+def _prepared_dir(song: Song, svc: Services) -> Path:
+    require_prepared(song)
+    folder = svc.files.song_dir(song.id)
+    if not folder.is_dir():
+        raise HTTPException(status.HTTP_410_GONE, "This song's files have expired. Please add it again.")
+    return folder
+
+
+@router.put("/{song_id}/phrases", response_model=PhrasesOut)
+def edit_phrases(song_id: str, body: PhrasesRequest, svc: Annotated[Services, Depends(services)]) -> PhrasesOut:
+    """Move the phrase boundaries; the next parody of this song uses them."""
+    song = get_song(song_id, svc)
+    folder = _prepared_dir(song, svc)
+    return _phrases_out(save_phrases(folder, [Phrase(p.start, p.end) for p in body.phrases], song.duration_s))
+
+
+@router.delete("/{song_id}/phrases", response_model=PhrasesOut)
+def restore_phrases(song_id: str, svc: Annotated[Services, Depends(services)]) -> PhrasesOut:
+    """Undo every edit: back to the phrases LyriX detected."""
+    return _phrases_out(reset_phrases(_prepared_dir(get_song(song_id, svc), svc)))
 
 
 @router.get("/{song_id}/instrumental", response_class=FileResponse)
@@ -141,7 +168,5 @@ def create_parody(
     song_id: str, body: ParodyRequest, svc: Annotated[Services, Depends(services)]
 ) -> ParodyCreated:
     song = get_song(song_id, svc)
-    require_prepared(song)
-    if not svc.files.song_dir(song.id).is_dir():
-        raise HTTPException(status.HTTP_410_GONE, "This song's files have expired. Please add it again.")
+    _prepared_dir(song, svc)
     return queue_parody(svc, song, body)
