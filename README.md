@@ -35,6 +35,16 @@ python -m pytest -q
 
 Step-by-step for Windows with an RTX 3060 (drivers, CUDA PyTorch, Demucs, Seed-VC, settings, troubleshooting): [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md).
 
+### Running with Docker
+
+With an NVIDIA GPU, Docker and (on Linux) the NVIDIA Container Toolkit, this builds and starts everything at http://localhost:8080:
+
+```bash
+docker compose up --build -d
+```
+
+Requirements, settings and troubleshooting: [docs/DOCKER.md](docs/DOCKER.md).
+
 ### GPU smoke test
 
 Before anything else on a new machine, time one real song end to end:

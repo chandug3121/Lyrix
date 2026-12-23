@@ -1,0 +1,51 @@
+# LyriX on one machine with an NVIDIA GPU: `docker compose up --build`, then
+# open http://localhost:8080. Guide: docs/DOCKER.md.
+#
+# Any LYRIX_* setting (backend/lyrix/config.py) can go in a .env file next to
+# this one, e.g. LYRIX_SPEED=fast. LYRIX_PORT, LYRIX_BIND and
+# LYRIX_YTDLP_VERSION are read by this file itself.
+
+name: lyrix
+
+services:
+  api:
+    build:
+      context: backend
+      args:
+        YTDLP_VERSION: ${LYRIX_YTDLP_VERSION:-2026.12.12}
+    image: lyrix-api
+    init: true
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Where things are inside the container; these win over .env.
+      LYRIX_DATA_DIR: /data
+      LYRIX_SEEDVC_DIR: /opt/seed-vc
+    volumes:
+      - data:/data
+      - models:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: frontend
+    image: lyrix-web
+    depends_on:
+      - api
+    ports:
+      # This machine only by default; LYRIX_BIND=0.0.0.0 opens it to the network.
+      - "${LYRIX_BIND:-127.0.0.1}:${LYRIX_PORT:-8080}:80"
+    restart: unless-stopped
+
+volumes:
+  data: # songs, parodies and the database (cleaned after LYRIX_RETENTION_HOURS)
+  models: # downloaded model weights, several GB; keep it to avoid downloading again
