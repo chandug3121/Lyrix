@@ -1,0 +1,6 @@
+# Only what the image needs, so secrets (.env) and songs never get in.
+*
+!lyrix
+!requirements-gpu.lock
+**/__pycache__
+**/*.py[cod]

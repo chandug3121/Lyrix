@@ -1,0 +1,50 @@
+# What the GPU image needs on top of requirements.txt, for Python 3.11 on
+# Linux x86-64. backend/Dockerfile installs the resolved list in
+# requirements-gpu.lock; after changing this file, rebuild that list from
+# backend/ with:
+#
+#   uv pip compile --python-version 3.11 --python-platform x86_64-manylinux_2_28 \
+#     --no-emit-package yt-dlp --no-emit-package yt-dlp-ejs \
+#     requirements-gpu.in requirements.txt -o requirements-gpu.lock
+
+# PyTorch: on Linux the PyPI wheels of 2.4.0 are the CUDA 12.1 build
+# (they bring their own CUDA runtime and cuDNN 9.1).
+torch==2.4.0
+torchaudio==2.4.0
+
+# Seed-VC inference (the parts of its requirements that SeedVCWrapper uses;
+# no gradio, GUI or training packages)
+accelerate
+descript-audio-codec==1.0.0
+einops==0.8.0
+huggingface-hub==0.28.1
+hydra-core==1.3.2
+librosa==0.10.2
+munch==4.0.0
+numpy==1.26.4
+pydub==0.25.1
+python-dotenv
+pyyaml
+scipy==1.13.1
+soundfile==0.12.1
+transformers==4.46.3
+
+# Separation and melody
+demucs==4.1.0
+pyworld==0.3.5
+setuptools<81  # pyworld imports pkg_resources, removed in later versions
+
+# WhisperX 3.3.1 itself is installed by the Dockerfile without its
+# dependencies: it asks for ctranslate2<4.5, which needs cuDNN 8, while
+# torch 2.4 ships cuDNN 9. These are its dependencies with that one changed.
+ctranslate2==4.5.0
+faster-whisper==1.1.0
+nltk
+pandas
+pyannote.audio==3.3.2
+
+# Offline Telugu TTS (LYRIX_TTS_ENGINE=mms)
+uroman
+
+# yt-dlp solves YouTube's player challenges with a JavaScript runtime
+deno

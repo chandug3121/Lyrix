@@ -1,0 +1,36 @@
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # Docker's DNS, asked again as the API container comes and goes; with a
+    # plain proxy_pass nginx would refuse to start before the API exists.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $lyrix_api ${LYRIX_API_UPSTREAM};
+
+    location /api/ {
+        proxy_pass http://$lyrix_api;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # The API enforces LYRIX_MAX_UPLOAD_MB (500 at most) with a friendly
+        # message, so nginx only has to let every allowed size through.
+        client_max_body_size 510m;
+        proxy_request_buffering off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    # File names under /assets carry a content hash.
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri /index.html;
+    }
+}
