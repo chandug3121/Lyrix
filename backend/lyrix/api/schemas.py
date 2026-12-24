@@ -109,6 +109,11 @@ class ParodyOut(BaseModel):
     download_url: str | None
 
 
+class SiteOut(BaseModel):
+    contact_email: str | None = Field(description="Where to send takedown requests; null if not set up.")
+    retention_hours: int
+
+
 class HealthOut(BaseModel):
     gpu: bool
     models_loaded: bool

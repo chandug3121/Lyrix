@@ -41,6 +41,13 @@ export interface Song {
   error: string | null;
 }
 
+/** Reply to GET /api/site. */
+export interface SiteInfo {
+  /** Where takedown requests go; null when the server has none set. */
+  contact_email: string | null;
+  retention_hours: number;
+}
+
 export interface Health {
   gpu: boolean;
   models_loaded: boolean;

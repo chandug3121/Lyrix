@@ -16,6 +16,14 @@ class LyrixError(Exception):
             self.user_message = user_message
 
 
+class RateLimitError(LyrixError):
+    user_message = "You've made a lot of these in the last hour. Please try again later."
+
+    def __init__(self, detail: str = "", user_message: str | None = None, retry_after: int = 60) -> None:
+        super().__init__(detail, user_message)
+        self.retry_after = retry_after  # seconds
+
+
 class FetchError(LyrixError):
     user_message = "Couldn't get that song."
 

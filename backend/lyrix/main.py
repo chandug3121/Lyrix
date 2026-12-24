@@ -26,9 +26,9 @@ from fastapi.responses import JSONResponse
 
 from .api import parodies, songs
 from .api.deps import Services
-from .api.schemas import HealthOut
+from .api.schemas import HealthOut, SiteOut
 from .config import Settings, get_settings
-from .domain.errors import LyrixError
+from .domain.errors import LyrixError, RateLimitError
 from .engines.pitch import WorldPitchTracker
 from .engines.registry import ModelRegistry
 from .engines.retune import WorldRetuner
@@ -143,6 +143,8 @@ def create_app(svc: Services | None = None, background: bool = True) -> FastAPI:
     app = FastAPI(title="LyriX", version="0.7.0", lifespan=lifespan)
     app.state.services = svc if svc is not None else build_services()
     origins = [o.rstrip("/") for o in app.state.services.settings.cors_origins]
+    if origins and not app.state.services.settings.contact_email:
+        log.warning("LYRIX_CONTACT_EMAIL is not set, so the takedown page has no address to write to")
     if origins:
         app.add_middleware(
             CORSMiddleware,
@@ -162,6 +164,12 @@ def create_app(svc: Services | None = None, background: bool = True) -> FastAPI:
             gpu=services.gpu_check(), models_loaded=bool(report and report.ok), queue_length=len(services.queue)
         )
 
+    @app.get("/api/site", response_model=SiteOut, tags=["site"])
+    def site(request: Request) -> SiteOut:
+        """What the takedown page shows."""
+        settings = request.app.state.services.settings
+        return SiteOut(contact_email=settings.contact_email, retention_hours=settings.retention_hours)
+
     @app.exception_handler(RequestValidationError)
     async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
         errors = exc.errors()
@@ -175,6 +183,13 @@ def create_app(svc: Services | None = None, background: bool = True) -> FastAPI:
                 field = str(first.get("loc", ["", "value"])[-1]).replace("_", " ")
                 msg = f"Please include {field}."
         return JSONResponse({"detail": msg}, status_code=422)
+
+    @app.exception_handler(RateLimitError)
+    async def _too_many(request: Request, exc: RateLimitError) -> JSONResponse:
+        log.info("%s %s rate limited: %s", request.method, request.url.path, exc)
+        return JSONResponse(
+            {"detail": exc.user_message}, status_code=429, headers={"Retry-After": str(exc.retry_after)}
+        )
 
     @app.exception_handler(LyrixError)
     async def _lyrix(request: Request, exc: LyrixError) -> JSONResponse:

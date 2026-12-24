@@ -95,9 +95,10 @@ On startup it creates the SQLite database (`data/lyrix.db`), starts the GPU work
 | POST | `/api/songs/{song_id}/parodies` | JSON `{lyrics, pitch_shift, vocal_gain_db}` (both -12 to 12) | 202 `{parody_id, status, queue_position}` |
 | GET | `/api/parodies/{parody_id}` | | `{status, stage, progress, queue_position, eta_seconds, timings, error, download_url}` |
 | GET | `/api/parodies/{parody_id}/download` | | `parody.mp3` as an attachment |
+| GET | `/api/site` | | `{contact_email, retention_hours}` for the takedown page |
 | GET | `/api/health` | | `{gpu, models_loaded, queue_length}` |
 
-`queue_position` counts the jobs ahead (0 means next or running). Errors come back as `{"detail": "<a sentence for the user>"}`. Song and parody files and records are deleted `LYRIX_RETENTION_HOURS` (default 24) after they were made.
+`queue_position` counts the jobs ahead (0 means next or running). Errors come back as `{"detail": "<a sentence for the user>"}`; a visitor over the hourly limit gets 429 with a `Retry-After` header. Song and parody files and records are deleted `LYRIX_RETENTION_HOURS` (default 24) after they were made.
 
 ### Running the web app
 
@@ -121,6 +122,26 @@ Below the phrases is the lyrics editor: one Telugu line per phrase, or start a l
 
 1. On Netlify, set the environment variable `VITE_API_URL` to the API server's address, e.g. `https://api.example.com` (no trailing `/api`), and redeploy. Without it the page calls `/api` on its own site and shows "We couldn't reach LyriX".
 2. On the API server, allow the Netlify site to call it: `LYRIX_CORS_ORIGINS='["https://your-site.netlify.app"]'`.
+
+### Before going public
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LYRIX_CONTACT_EMAIL` | (none) | Address on the takedown page (`?page=takedown`, linked from every page's footer). Anyone can see it, so use one made for this |
+| `LYRIX_SONGS_PER_HOUR` | `10` | Songs one visitor (IP address) may add per hour; `0` turns the limit off |
+| `LYRIX_PARODIES_PER_HOUR` | `20` | Parodies one visitor may make per hour; `0` turns the limit off |
+| `LYRIX_TRUSTED_PROXIES` | `0` (`1` with Docker Compose) | How many reverse proxies in front of the API add to `X-Forwarded-For`. Too low and all visitors share one limit; too high and a visitor can dodge it |
+
+Set `LYRIX_TRUSTED_PROXIES` to match how visitors reach the API: `1` for one proxy or tunnel straight to it, and one more for each proxy in front of that (a tunnel to the Docker Compose web page makes `2`).
+
+Every parody is labelled as an AI parody: on the result page, in the download's file name, and in the MP3's title, genre and comment tags.
+
+To act on a takedown request, on the server (with Docker, put `docker compose exec api` in front):
+
+```bash
+python -m lyrix.takedown "https://your-site/?song=...&parody=..."   # that parody
+python -m lyrix.takedown LINK --song                                # its song and every parody of it
+```
 
 ## Responsible use
 

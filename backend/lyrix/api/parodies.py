@@ -22,7 +22,8 @@ router = APIRouter(prefix="/api/parodies", tags=["parodies"])
 PARODY_NOT_FOUND = "We couldn't find that parody. It may have expired."
 
 
-def queue_parody(svc: Services, song: Song, body: ParodyRequest) -> ParodyCreated:
+def queue_parody(svc: Services, song: Song, body: ParodyRequest, visitor: str) -> ParodyCreated:
+    svc.parody_limit.hit(visitor)
     parody = svc.parodies.create(song.id, body.lyrics, body.pitch_shift, body.vocal_gain_db)
     params = {
         "song_id": song.id,
@@ -34,6 +35,7 @@ def queue_parody(svc: Services, song: Song, body: ParodyRequest) -> ParodyCreate
     try:
         position = svc.queue.submit(JobKind.PARODY, parody.id, params)
     except LyrixError as exc:
+        svc.parody_limit.undo(visitor)
         log.warning("could not queue parody %s: %s", parody.id, exc)
         svc.parodies.mark_failed(parody.id, None, exc.user_message)
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, exc.user_message) from exc

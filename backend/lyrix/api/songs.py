@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 
 from ..domain.errors import LyrixError
@@ -18,6 +18,7 @@ from ..jobs.pipeline import JobKind
 from ..stages.fetch import ALLOWED_EXTENSIONS, UploadSource, YouTubeSource
 from ..stages.phrases import SongPhrases, load_phrases, reset_phrases, save_phrases
 from .deps import Services, services
+from .limits import visitor_key
 from .parodies import download_name, queue_parody
 from .schemas import ParodyCreated, ParodyRequest, PhraseOut, PhrasesOut, PhrasesRequest, SongCreated, SongOut
 
@@ -51,10 +52,12 @@ async def _read_upload(file: UploadFile, limit: int, limit_mb: int) -> bytes:
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED, response_model=SongCreated)
 async def create_song(
+    request: Request,
     svc: Annotated[Services, Depends(services)],
     file: Annotated[UploadFile | None, File()] = None,
     youtube_url: Annotated[str | None, Form()] = None,
 ) -> SongCreated:
+    visitor = visitor_key(request, svc.settings.trusted_proxies)
     youtube_url = (youtube_url or "").strip() or None
     if (file is None) == (youtube_url is None):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Please upload a song or paste a YouTube link (just one).")
@@ -66,18 +69,21 @@ async def create_song(
                 status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Please upload an audio file such as MP3, WAV or M4A."
             )
         data = await _read_upload(file, svc.settings.max_upload_bytes, svc.settings.max_upload_mb)
+        svc.song_limit.hit(visitor)
         source: UploadSource | YouTubeSource = UploadSource(filename, data)
         song = svc.songs.create(SourceKind.UPLOAD, filename)
     else:
         assert youtube_url is not None
         if not is_youtube_url(youtube_url):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "That doesn't look like a YouTube video link.")
+        svc.song_limit.hit(visitor)
         source = YouTubeSource(youtube_url)
         song = svc.songs.create(SourceKind.YOUTUBE, youtube_url)
 
     try:
         position = svc.queue.submit(JobKind.SONG, song.id, {"source": source})
     except LyrixError as exc:
+        svc.song_limit.undo(visitor)
         log.warning("could not queue song %s: %s", song.id, exc)
         svc.songs.mark_failed(song.id, None, exc.user_message)
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, exc.user_message) from exc
@@ -165,8 +171,8 @@ def instrumental(song_id: str, svc: Annotated[Services, Depends(services)]) -> F
 
 @router.post("/{song_id}/parodies", status_code=status.HTTP_202_ACCEPTED, response_model=ParodyCreated)
 def create_parody(
-    song_id: str, body: ParodyRequest, svc: Annotated[Services, Depends(services)]
+    song_id: str, body: ParodyRequest, request: Request, svc: Annotated[Services, Depends(services)]
 ) -> ParodyCreated:
     song = get_song(song_id, svc)
     _prepared_dir(song, svc)
-    return queue_parody(svc, song, body)
+    return queue_parody(svc, song, body, visitor_key(request, svc.settings.trusted_proxies))

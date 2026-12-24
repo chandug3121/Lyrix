@@ -13,6 +13,7 @@ describe("ParodyResult", () => {
     const link = screen.getByRole("link", { name: "Download MP3" });
     expect(link).toHaveAttribute("href", "/api/parodies/p1/download");
     expect(link).toHaveAttribute("download");
+    expect(screen.getByText("AI parody")).toBeInTheDocument();
     expect(screen.getByText(/This is an AI parody/)).toBeInTheDocument();
   });
 

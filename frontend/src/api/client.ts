@@ -1,7 +1,7 @@
 // Typed calls to the LyriX REST API. Every error the server sends is
 // {"detail": "<a sentence for the user>"}; ApiError carries that sentence.
 
-import type { Health, Parody, ParodyCreated, ParodyRequest, Phrase, PhrasesResult, Song, SongCreated } from "./types";
+import type { Health, Parody, ParodyCreated, ParodyRequest, Phrase, PhrasesResult, SiteInfo, Song, SongCreated } from "./types";
 
 export const NETWORK_ERROR = "We couldn't reach LyriX. Please check that the server is running and try again.";
 export const GENERIC_ERROR = "Something went wrong. Please try again.";
@@ -110,6 +110,10 @@ export function getParody(parodyId: string, signal?: AbortSignal): Promise<Parod
 
 export function parodyDownloadUrl(parodyId: string): string {
   return apiUrl(`/api/parodies/${encodeURIComponent(parodyId)}/download`);
+}
+
+export function getSite(signal?: AbortSignal): Promise<SiteInfo> {
+  return request<SiteInfo>("/api/site", { signal });
 }
 
 export function getHealth(signal?: AbortSignal): Promise<Health> {

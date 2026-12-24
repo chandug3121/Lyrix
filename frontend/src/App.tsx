@@ -7,10 +7,11 @@ import { PhraseView } from "./components/PhraseView";
 import { PreparationProgress } from "./components/PreparationProgress";
 import { RenderProgress } from "./components/RenderProgress";
 import { SongInput } from "./components/SongInput";
+import { TakedownPage } from "./components/TakedownPage";
 import { useLyricsDraft } from "./hooks/useLyricsDraft";
 import { usePhraseEdits, type PhraseEdits } from "./hooks/usePhraseEdits";
 import { useParody } from "./hooks/useParody";
-import { useRoute } from "./hooks/useRoute";
+import { TAKEDOWN_PAGE, useRoute } from "./hooks/useRoute";
 import { useSong } from "./hooks/useSong";
 
 function NotFound({ message, action, onAction }: { message: string | null; action: string; onAction: () => void }) {
@@ -74,8 +75,13 @@ function ParodyScreen({ parodyId, song, onEditLyrics, onStartOver }: {
   return <RenderProgress parody={parody} warning={stopped ? null : error} onEditLyrics={onEditLyrics} />;
 }
 
+/** The address of a parody's page, as it would be shared. */
+function pageLink(songId: string, parodyId: string): string {
+  return `${window.location.origin}/?${new URLSearchParams({ song: songId, parody: parodyId })}`;
+}
+
 export default function App() {
-  const { songId, parodyId, openSong, openParody } = useRoute();
+  const { songId, parodyId, takedown, openSong, openParody, openTakedown, closeTakedown } = useRoute();
   const { song: loadedSong, error, stopped } = useSong(songId);
   // kept here, not in SongWorkspace, so edits survive a visit to the parody screen
   const edits = usePhraseEdits(loadedSong);
@@ -89,7 +95,9 @@ export default function App() {
   const editLyrics = () => openParody(null);
 
   let body: ReactNode;
-  if (!songId) {
+  if (takedown) {
+    body = <TakedownPage parodyLink={parodyId && songId ? pageLink(songId, parodyId) : null} onClose={closeTakedown} />;
+  } else if (!songId) {
     body = <SongInput onSubmit={submit} />;
   } else if (parodyId) {
     body = <ParodyScreen parodyId={parodyId} song={song} onEditLyrics={editLyrics} onStartOver={startOver} />;
@@ -112,7 +120,18 @@ export default function App() {
       </header>
       <main className="rounded-3xl bg-slate-900/60 p-6 shadow-xl ring-1 ring-slate-800 sm:p-8">{body}</main>
       <footer className="mt-auto pt-8 text-center text-xs text-slate-500">
-        LyriX makes AI parodies for personal fun. Label them as AI parodies and get permission before sharing.
+        LyriX makes AI parodies for personal fun. Label them as AI parodies and get permission before sharing.{" "}
+        <a
+          href={`?page=${TAKEDOWN_PAGE}`}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return; // open in a new tab as usual
+            event.preventDefault();
+            openTakedown();
+          }}
+          className="underline hover:text-slate-300"
+        >
+          Ask for a takedown
+        </a>
       </footer>
     </div>
   );

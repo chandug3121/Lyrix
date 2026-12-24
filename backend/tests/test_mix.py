@@ -1,3 +1,6 @@
+import shutil
+import subprocess
+
 import numpy as np
 import pytest
 
@@ -145,3 +148,13 @@ def test_run_reads_job_and_song_folders(tmp_path):
     assert result.vocal_gain_db == pytest.approx(3.0, abs=0.1)
     assert saver.calls[0][2]["title"] == "Paata (AI parody)"
     assert ctx.meta["output_path"] == str(job_dir / PARODY_FILE)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_the_ai_parody_label_is_really_in_the_mp3(tmp_path):
+    clip = tone(1.0, 0.3)
+    path = clip.save(tmp_path / "parody.mp3", tags=parody_tags("Naa Paata"))
+    dump = [shutil.which("ffmpeg"), "-v", "error", "-i", str(path), "-f", "ffmetadata", "-"]
+    text = subprocess.run(dump, capture_output=True, check=True).stdout.decode("utf-8")
+    assert "title=Naa Paata (AI parody)" in text
+    assert "ai_generated=true" in text and "AI parody: new lyrics" in text

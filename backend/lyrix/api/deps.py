@@ -20,6 +20,7 @@ from ..engines.registry import ModelRegistry, WarmUpReport
 from ..jobs.queue import GpuWorker, JobQueue
 from ..storage.files import Cleaner, FileStore
 from ..storage.repository import Database, ParodyRepository, SongRepository
+from .limits import RateLimiter
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +62,12 @@ class Services:
     encode_mp3: Mp3Encoder = encode_mp3
     gpu_check: Callable[[], bool] = cuda_available
     warm_up: WarmUpReport | None = field(default=None)
+    song_limit: RateLimiter = field(init=False)
+    parody_limit: RateLimiter = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.song_limit = RateLimiter(self.settings.songs_per_hour, "songs")
+        self.parody_limit = RateLimiter(self.settings.parodies_per_hour, "parodies")
 
     def jobs_ahead(self, job_id: str) -> int | None:
         """Jobs that will run before this one, counting the one running now;
