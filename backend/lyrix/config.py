@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -61,10 +62,30 @@ class Settings(BaseSettings):
     # Housekeeping
     retention_hours: int = Field(24, ge=1)
 
+    # Fair use: jobs one visitor (IP address) may start per hour; 0 = no limit.
+    songs_per_hour: int = Field(10, ge=0)
+    parodies_per_hour: int = Field(20, ge=0)
+    # Reverse proxies in front of the API that add to X-Forwarded-For. Too low
+    # and every visitor shares one limit; too high and a visitor can dodge it.
+    trusted_proxies: int = Field(0, ge=0, le=5)
+
+    # Shown on the takedown page for people whose song or voice was used.
+    contact_email: str | None = None
+
     # Browser origins allowed to call the API from another site, e.g. the
     # Netlify frontend: LYRIX_CORS_ORIGINS='["https://lyrix.netlify.app"]'.
     # Empty (the default) means same-origin only, as with the Vite dev proxy.
     cors_origins: list[str] = []
+
+    @field_validator("contact_email")
+    @classmethod
+    def _contact_email(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        if not v:
+            return None
+        if not re.fullmatch(r"[^\s@<>?&]+@[^\s@<>?&]+\.[^\s@<>?&]+", v):
+            raise ValueError("LYRIX_CONTACT_EMAIL must be an email address")
+        return v
 
     @model_validator(mode="after")
     def _apply_speed_profile(self) -> "Settings":

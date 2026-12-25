@@ -75,6 +75,16 @@ describe("App", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("shows the hourly limit under the form", async () => {
+    const detail = "You've made a lot of songs in the last hour. Please try again in about 12 minutes.";
+    mockFetch(jsonResponse({ detail }, 429));
+    render(<App />);
+    const user = userEvent.setup();
+    await user.upload(screen.getByLabelText("Song file"), new File(["a"], "song.mp3", { type: "audio/mpeg" }));
+    await user.click(screen.getByRole("button", { name: "Prepare song" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(detail);
+  });
+
   it("goes back to the form with the browser's Back button", async () => {
     window.history.replaceState(null, "", "/?song=abc123");
     mockFetch(jsonResponse(doneSong()));
@@ -184,5 +194,37 @@ describe("App: lyrics to parody", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("The GPU ran out of memory.");
     await userEvent.click(screen.getByRole("button", { name: "Change lyrics and try again" }));
     expect(await screen.findByRole("button", { name: "Make my parody" })).toBeInTheDocument();
+  });
+});
+
+describe("App: takedown page", () => {
+  const site = jsonResponse({ contact_email: "help@lyrix.example", retention_hours: 24 });
+
+  it("opens from a parody with its link filled in, and goes back to it", async () => {
+    window.history.replaceState(null, "", "/?song=abc123&parody=p1");
+    mockFetch((url) => {
+      if (url === "/api/site") return site.clone();
+      return jsonResponse(url === "/api/parodies/p1" ? doneParody() : doneSong());
+    });
+    render(<App />);
+    const user = userEvent.setup();
+    await screen.findByLabelText("Parody preview");
+    await user.click(screen.getByRole("link", { name: "Ask for a takedown" }));
+
+    expect(window.location.search).toBe("?song=abc123&parody=p1&page=takedown");
+    const mail = await screen.findByRole("link", { name: "Email a takedown request" });
+    expect(decodeURIComponent(mail.getAttribute("href")!)).toContain(`${window.location.origin}/?song=abc123&parody=p1`);
+
+    await user.click(screen.getByRole("button", { name: "Back to LyriX" }));
+    expect(window.location.search).toBe("?song=abc123&parody=p1");
+    expect(await screen.findByLabelText("Parody preview")).toBeInTheDocument();
+  });
+
+  it("opens straight from its own address", async () => {
+    window.history.replaceState(null, "", "/?page=takedown");
+    mockFetch(site.clone());
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Ask for a takedown" })).toBeInTheDocument();
+    expect(await screen.findByText("help@lyrix.example")).toBeInTheDocument();
   });
 });

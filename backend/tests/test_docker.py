@@ -53,7 +53,9 @@ def test_every_lyrix_variable_is_a_real_setting(compose, dockerfile):
     env = compose["services"]["api"]["environment"]
     assert set(env) <= known
     baked = dict(re.findall(r"^\s+(LYRIX_\w+)=(\S+)", dockerfile, re.M))
-    assert baked == env  # `docker run` without compose behaves the same
+    # `docker run` without compose behaves the same, except that there is no
+    # web container in front of it whose X-Forwarded-For could be believed.
+    assert baked == {k: v for k, v in env.items() if k != "LYRIX_TRUSTED_PROXIES"}
     documented = set(re.findall(r"LYRIX_[A-Z_]+", (ROOT / "docs/DOCKER.md").read_text("utf-8")))
     assert documented <= known | COMPOSE_ONLY
 
@@ -86,6 +88,12 @@ def test_secrets_stay_out_of_the_images():
     backend = (BACKEND / ".dockerignore").read_text("utf-8").split()
     assert "*" in backend and not any(line.startswith("!.env") for line in backend)
     assert ".env*" in (ROOT / "frontend/.dockerignore").read_text("utf-8").split()
+
+
+def test_api_trusts_exactly_the_web_container(compose):
+    assert compose["services"]["api"]["environment"]["LYRIX_TRUSTED_PROXIES"] == "${LYRIX_TRUSTED_PROXIES:-1}"
+    conf = (ROOT / "frontend/nginx.conf.template").read_text("utf-8")
+    assert "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;" in conf
 
 
 def test_nginx_lets_the_largest_allowed_upload_through():

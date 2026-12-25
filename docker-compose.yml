@@ -22,6 +22,8 @@ services:
       # Where things are inside the container; these win over .env.
       LYRIX_DATA_DIR: /data
       LYRIX_SEEDVC_DIR: /opt/seed-vc
+      # The web container is one proxy; add one for each more in front of it.
+      LYRIX_TRUSTED_PROXIES: ${LYRIX_TRUSTED_PROXIES:-1}
     volumes:
       - data:/data
       - models:/models

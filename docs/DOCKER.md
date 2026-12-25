@@ -54,6 +54,8 @@ LYRIX_WHISPER_BATCH_SIZE=4
 
 Don't copy `backend/.env` there: its paths are for running without Docker. `LYRIX_DATA_DIR` and `LYRIX_SEEDVC_DIR` are fixed inside the container and ignored in this file.
 
+The hourly limits per visitor and the takedown address are described in the [README](../README.md#before-going-public). `LYRIX_TRUSTED_PROXIES` is `1` here, for the web container; make it `2` if a tunnel or another proxy sits in front.
+
 These are only for Docker:
 
 | Setting | Default | Meaning |
@@ -68,6 +70,7 @@ These are only for Docker:
 | --- | --- |
 | Update after `git pull` | `docker compose up --build -d` |
 | Fix YouTube links that stopped working | set `LYRIX_YTDLP_VERSION` to the [newest yt-dlp](https://pypi.org/project/yt-dlp/), then `docker compose up --build -d` |
+| Remove a parody after a takedown request | `docker compose exec api python -m lyrix.takedown "LINK"` (`--song` for the whole song) |
 | Stop, keeping songs and models | `docker compose down` |
 | Delete songs and downloaded models too | `docker compose down -v` |
 

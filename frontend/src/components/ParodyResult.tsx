@@ -1,3 +1,4 @@
+import { parodyDownloadUrl } from "../api/client";
 import type { Parody } from "../api/types";
 import { formatTime } from "../lib/format";
 
@@ -13,14 +14,19 @@ function totalSeconds(parody: Parody): number {
 }
 
 export function ParodyResult({ parody, title, onEditLyrics, onStartOver }: Props) {
-  const src = parody.download_url ?? "";
+  const src = parodyDownloadUrl(parody.parody_id);
   const took = totalSeconds(parody);
 
   return (
     <section aria-labelledby="result-heading" className="space-y-6">
       <div className="space-y-1">
         <p className="text-sm font-medium uppercase tracking-wide text-emerald-400">Parody ready</p>
-        <h2 id="result-heading" className="text-2xl font-semibold">{title ?? "Your parody"}</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 id="result-heading" className="text-2xl font-semibold">{title ?? "Your parody"}</h2>
+          <span className="rounded-full bg-amber-400 px-3 py-0.5 text-xs font-bold uppercase tracking-wide text-slate-950">
+            AI parody
+          </span>
+        </div>
         {took > 0 && <p className="text-slate-400">Made in {formatTime(took)}.</p>}
       </div>
 
