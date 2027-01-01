@@ -7,6 +7,7 @@ hand the app a ``Services`` made of fakes.
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -62,6 +63,7 @@ class Services:
     encode_mp3: Mp3Encoder = encode_mp3
     gpu_check: Callable[[], bool] = cuda_available
     warm_up: WarmUpReport | None = field(default=None)
+    encode_lock: threading.Lock = field(default_factory=threading.Lock)  # one MP3 encode at a time
     song_limit: RateLimiter = field(init=False)
     parody_limit: RateLimiter = field(init=False)
 

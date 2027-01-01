@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react";
-import { createParody, createSong, instrumentalUrl, type SongSource } from "./api/client";
+import { createParody, createSong, instrumentalUrl, vocalsUrl, type SongSource } from "./api/client";
 import type { ParodyRequest, Song } from "./api/types";
 import { LyricsEditor } from "./components/LyricsEditor";
 import { ParodyResult } from "./components/ParodyResult";
@@ -46,6 +46,7 @@ function SongWorkspace({ song, edits, onStartOver, onParody }: {
       <PhraseView
         song={song}
         instrumentalSrc={instrumentalUrl(song.song_id)}
+        vocalsSrc={vocalsUrl(song.song_id)}
         onStartOver={onStartOver}
         audioRef={audio}
         edits={edits}

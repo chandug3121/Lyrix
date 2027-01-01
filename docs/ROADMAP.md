@@ -23,7 +23,7 @@ Full design: see the design doc linked in the README.
 Days 1 to 14 built the whole path from song to MP3. These items make the lyrics easier to write and a second try cheaper.
 The order can change: a real-song run of `scripts/smoke.py` on the RTX 3060 may show speed or sound problems that should come first.
 
-- [ ] Day 15: Hear the original singer while editing: `GET /api/songs/{id}/vocals` (MP3 of the separated voice) and a "Music / Singer" switch in the phrase view and phrase editor
+- [x] Day 15: Hear the original singer while editing: `GET /api/songs/{id}/vocals` (MP3 of the separated voice) and a "Music / Singer" switch in the phrase view and phrase editor
 - [ ] Day 16: Exact line preview: `POST /api/songs/{id}/plan` runs the real `LyricAligner` with word timings, and the editor shows where every line will be sung (replaces the browser's approximate `fitPhrases` preview when the server answers)
 - [ ] Day 17: Line-fit hints: count Telugu syllables (aksharas) in each line, compare with the length of its phrase, and warn about lines that would sound rushed or dragged
 - [ ] Day 18: Type Telugu with English letters: an offline transliteration switch in the lyrics editor ("nuvvu" becomes "నువ్వు"), and a warning for lines left in English letters

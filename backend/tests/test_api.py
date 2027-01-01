@@ -6,13 +6,15 @@ The worker thread isn't started; each test runs queued jobs with
 
 import json
 import shutil
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
 import pytest
 from fastapi.testclient import TestClient
 
 from lyrix.config import Settings
-from lyrix.domain.errors import ConversionError, LyrixError
+from lyrix.domain.errors import AudioError, ConversionError, LyrixError
 from lyrix.domain.models import PARODY_STAGES, JobStatus, SourceKind, StageName
 from lyrix.engines.registry import WarmUpReport
 from lyrix.jobs.pipeline import JobContext, JobKind, Pipeline, Stage
@@ -41,6 +43,7 @@ class FakeSeparate(Stage):
     def run(self, ctx: JobContext):
         ctx.report(self.name, 50)
         (ctx.workdir / "instrumental.wav").write_bytes(b"RIFFwav")
+        (ctx.workdir / "vocals.wav").write_bytes(b"RIFFvoice")
 
 
 class FakeAnalyse(Stage):
@@ -81,7 +84,7 @@ def make_client(tmp_path, pipelines=None, **settings):
 
     def fake_encode(src, dst):
         encoded.append(src.name)
-        dst.write_bytes(b"ID3inst")
+        dst.write_bytes(b"ID3" + src.stem.encode())
         return dst
 
     svc.encode_mp3 = fake_encode
@@ -214,26 +217,78 @@ def test_failed_song_shows_the_stage_and_user_message(tmp_path):
         assert r.status_code == 409 and "couldn't be prepared" in r.json()["detail"]
 
 
-def test_instrumental_is_encoded_once_and_served(client):
+STEMS = ["instrumental", "vocals"]
+
+
+@pytest.mark.parametrize("stem", STEMS)
+def test_stem_is_encoded_once_and_served(client, stem):
     sid = prepared_song(client)
-    r = client.get(f"/api/songs/{sid}/instrumental")
-    assert r.status_code == 200 and r.content == b"ID3inst"
+    r = client.get(f"/api/songs/{sid}/{stem}")
+    assert r.status_code == 200 and r.content == b"ID3" + stem.encode()
     assert r.headers["content-type"] == "audio/mpeg"
-    assert "naa_paata%20%28instrumental%29.mp3" in r.headers["content-disposition"]
-    client.get(f"/api/songs/{sid}/instrumental")
-    assert client.svc.encoded == ["instrumental.wav"]  # cached after the first request
+    assert f"naa_paata%20%28{stem}%29.mp3" in r.headers["content-disposition"]
+    client.get(f"/api/songs/{sid}/{stem}")
+    assert client.svc.encoded == [f"{stem}.wav"]  # cached after the first request
 
 
-def test_instrumental_before_preparation_is_409(client):
+@pytest.mark.parametrize("stem", STEMS)
+def test_stem_can_be_played_from_the_middle(client, stem):
+    sid = prepared_song(client)
+    r = client.get(f"/api/songs/{sid}/{stem}", headers={"Range": "bytes=3-"})
+    assert r.status_code == 206 and r.content == stem.encode()
+
+
+@pytest.mark.parametrize("stem", STEMS)
+def test_stem_before_preparation_is_409(client, stem):
     sid = upload(client).json()["song_id"]
-    r = client.get(f"/api/songs/{sid}/instrumental")
+    r = client.get(f"/api/songs/{sid}/{stem}")
     assert r.status_code == 409 and r.json()["detail"] == "This song is still being prepared. Please wait a moment."
 
 
-def test_instrumental_after_files_expired_is_410(client):
+@pytest.mark.parametrize("stem", STEMS)
+def test_stem_after_files_expired_is_410(client, stem):
     sid = prepared_song(client)
-    client.svc.files.instrumental_wav(sid).unlink()
-    assert client.get(f"/api/songs/{sid}/instrumental").status_code == 410
+    (client.svc.files.song_dir(sid) / f"{stem}.wav").unlink()
+    r = client.get(f"/api/songs/{sid}/{stem}")
+    assert r.status_code == 410 and r.json()["detail"] == "This song's files have expired. Please add it again."
+
+
+@pytest.mark.parametrize("stem", STEMS)
+def test_stem_of_unknown_song_is_404(client, stem):
+    assert client.get("/api/songs/" + "0" * 32 + f"/{stem}").status_code == 404
+
+
+def test_failed_vocals_encode_is_friendly_and_can_be_retried(client):
+    sid = prepared_song(client)
+    working = client.svc.encode_mp3
+
+    def broken(src, dst):
+        raise AudioError("ffmpeg failed: disk full")
+
+    client.svc.encode_mp3 = broken
+    r = client.get(f"/api/songs/{sid}/vocals")
+    assert r.status_code == 500 and r.json() == {"detail": "We couldn't read that audio."}
+    client.svc.encode_mp3 = working
+    assert client.get(f"/api/songs/{sid}/vocals").status_code == 200
+
+
+def test_simultaneous_vocals_requests_share_one_encode(client):
+    sid = prepared_song(client)
+    quick, started, release = client.svc.encode_mp3, threading.Event(), threading.Event()
+
+    def slow(src, dst):
+        started.set()
+        release.wait(5)
+        return quick(src, dst)
+
+    client.svc.encode_mp3 = slow
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(client.get, f"/api/songs/{sid}/vocals")
+        assert started.wait(5)
+        second = pool.submit(client.get, f"/api/songs/{sid}/vocals")
+        threading.Timer(0.2, release.set).start()
+        assert [first.result().content, second.result().content] == [b"ID3vocals"] * 2
+    assert client.svc.encoded == ["vocals.wav"]
 
 
 # -- parodies ------------------------------------------------------------

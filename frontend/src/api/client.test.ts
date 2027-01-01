@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { jsonResponse, makeSong, mockFetch } from "../test/fixtures";
-import { ApiError, apiUrl, createSong, GENERIC_ERROR, getHealth, getSong, resetPhrases, savePhrases, instrumentalUrl, NETWORK_ERROR, normaliseBase, userMessage } from "./client";
+import { ApiError, apiUrl, createSong, GENERIC_ERROR, getHealth, getSong, resetPhrases, savePhrases, instrumentalUrl, NETWORK_ERROR, normaliseBase, userMessage, vocalsUrl } from "./client";
 
 describe("createSong", () => {
   it("uploads the file as multipart form data", async () => {
@@ -48,6 +48,7 @@ describe("getSong", () => {
     await getSong("a/b?c");
     expect(fetch.mock.calls[0]![0]).toBe("/api/songs/a%2Fb%3Fc");
     expect(instrumentalUrl("a/b")).toBe("/api/songs/a%2Fb/instrumental");
+    expect(vocalsUrl("a/b")).toBe("/api/songs/a%2Fb/vocals");
   });
 
   it("gives a friendly message when the server can't be reached", async () => {
