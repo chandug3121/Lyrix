@@ -4,7 +4,8 @@
 
     data/
       songs/{song_id}/     source.*, song.wav, vocals.wav, instrumental.wav,
-                           phrases.json, melody.npy, reference.wav
+                           phrases.json, melody.npy, reference.wav,
+                           instrumental.mp3, vocals.mp3 (made when first played)
       parodies/{id}/       lines.json, guide.wav, new_vocals.wav, parody.mp3
 
 Finished jobs (folder and database row) are deleted ``retention_hours``
@@ -27,11 +28,12 @@ from typing import Callable, Iterable
 from ..config import Settings
 from ..domain.models import utcnow
 from ..stages.mix import PARODY_FILE
-from ..stages.separate import INSTRUMENTAL_FILE
+from ..stages.separate import INSTRUMENTAL_FILE, VOCALS_FILE
 
 log = logging.getLogger(__name__)
 
 INSTRUMENTAL_MP3 = "instrumental.mp3"
+VOCALS_MP3 = "vocals.mp3"
 _ID = re.compile(r"^[0-9a-f]{32}$")
 
 
@@ -57,6 +59,12 @@ class FileStore:
 
     def instrumental_mp3(self, song_id: str) -> Path:
         return self.song_dir(song_id) / INSTRUMENTAL_MP3
+
+    def vocals_wav(self, song_id: str) -> Path:
+        return self.song_dir(song_id) / VOCALS_FILE
+
+    def vocals_mp3(self, song_id: str) -> Path:
+        return self.song_dir(song_id) / VOCALS_MP3
 
     def parody_mp3(self, parody_id: str) -> Path:
         return self.parody_dir(parody_id) / PARODY_FILE

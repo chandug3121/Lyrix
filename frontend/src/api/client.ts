@@ -80,6 +80,11 @@ export function instrumentalUrl(songId: string): string {
   return apiUrl(`/api/songs/${encodeURIComponent(songId)}/instrumental`);
 }
 
+/** The original singer without the music. */
+export function vocalsUrl(songId: string): string {
+  return apiUrl(`/api/songs/${encodeURIComponent(songId)}/vocals`);
+}
+
 const phrasesPath = (songId: string) => `/api/songs/${encodeURIComponent(songId)}/phrases`;
 
 export function savePhrases(songId: string, phrases: readonly Phrase[]): Promise<PhrasesResult> {

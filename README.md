@@ -92,6 +92,7 @@ On startup it creates the SQLite database (`data/lyrix.db`), starts the GPU work
 | PUT | `/api/songs/{song_id}/phrases` | JSON `{phrases: [{start, end}]}`: same number of phrases, in order, no overlaps, each at least 0.5 s | `{phrases, phrases_edited}` |
 | DELETE | `/api/songs/{song_id}/phrases` | | the detected phrases again: `{phrases, phrases_edited: false}` |
 | GET | `/api/songs/{song_id}/instrumental` | | MP3 of the music without vocals |
+| GET | `/api/songs/{song_id}/vocals` | | MP3 of the original singer without the music |
 | POST | `/api/songs/{song_id}/parodies` | JSON `{lyrics, pitch_shift, vocal_gain_db}` (both -12 to 12) | 202 `{parody_id, status, queue_position}` |
 | GET | `/api/parodies/{parody_id}` | | `{status, stage, progress, queue_position, eta_seconds, timings, error, download_url}` |
 | GET | `/api/parodies/{parody_id}/download` | | `parody.mp3` as an attachment |
@@ -110,7 +111,7 @@ npm test           # Vitest + Testing Library, no server needed
 npm run build      # static files in frontend/dist
 ```
 
-Start the API server first (see above). Set `LYRIX_API_URL` if it runs somewhere other than `http://localhost:8000`. The page lets you upload a song or paste a YouTube link, shows the preparation steps and queue position (polling every 2 s), then lists the sung phrases on a timeline; click a phrase to hear the music at that point.
+Start the API server first (see above). Set `LYRIX_API_URL` if it runs somewhere other than `http://localhost:8000`. The page lets you upload a song or paste a YouTube link, shows the preparation steps and queue position (polling every 2 s), then lists the sung phrases on a timeline; click a phrase to play it. The "Music / Singer" switch, by the player and in the phrase editor, changes between the music alone and the original singer alone without losing your place.
 
 If a phrase starts or ends in the wrong place, click it and drag its edges in the zoomed-in strip (or focus an edge and use the arrow keys: 0.05 s a step, 0.5 s with Shift). Changes save by themselves, the lyric line placed on that phrase follows them, and "Reset all phrases" brings back what LyriX detected.
 

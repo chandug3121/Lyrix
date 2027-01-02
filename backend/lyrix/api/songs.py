@@ -1,5 +1,5 @@
-"""``/api/songs``: start song preparation, poll it, get the instrumental,
-move its phrase boundaries, and start a parody of a prepared song."""
+"""``/api/songs``: start song preparation, poll it, get its music
+or its singer, move its phrase boundaries, and start a parody of a prepared song."""
 
 from __future__ import annotations
 
@@ -153,20 +153,38 @@ def restore_phrases(song_id: str, svc: Annotated[Services, Depends(services)]) -
     return _phrases_out(reset_phrases(_prepared_dir(get_song(song_id, svc), svc)))
 
 
+def _stem_mp3(svc: Services, song: Song, wav: Path, mp3: Path, suffix: str) -> FileResponse:
+    """One separated stem as an MP3, encoded the first time it's asked for.
+
+    Players often drop a slow request and ask again, so the lock makes the
+    second request wait for the first one's file instead of encoding over it.
+    """
+    with svc.encode_lock:
+        if not mp3.is_file():
+            if not wav.is_file():
+                raise HTTPException(status.HTTP_410_GONE, "This song's files have expired. Please add it again.")
+            try:
+                svc.encode_mp3(wav, mp3)
+            except LyrixError as exc:
+                log.warning("%s encode failed for %s: %s", suffix, song.id, exc)
+                raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, exc.user_message) from exc
+    return FileResponse(mp3, media_type="audio/mpeg", filename=download_name(song.title, suffix))
+
+
 @router.get("/{song_id}/instrumental", response_class=FileResponse)
 def instrumental(song_id: str, svc: Annotated[Services, Depends(services)]) -> FileResponse:
+    """The music without the singer."""
     song = get_song(song_id, svc)
     require_prepared(song)
-    mp3, wav = svc.files.instrumental_mp3(song.id), svc.files.instrumental_wav(song.id)
-    if not mp3.is_file():
-        if not wav.is_file():
-            raise HTTPException(status.HTTP_410_GONE, "This song's files have expired. Please add it again.")
-        try:
-            svc.encode_mp3(wav, mp3)
-        except LyrixError as exc:
-            log.warning("instrumental encode failed for %s: %s", song.id, exc)
-            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, exc.user_message) from exc
-    return FileResponse(mp3, media_type="audio/mpeg", filename=download_name(song.title, "instrumental"))
+    return _stem_mp3(svc, song, svc.files.instrumental_wav(song.id), svc.files.instrumental_mp3(song.id), "instrumental")
+
+
+@router.get("/{song_id}/vocals", response_class=FileResponse)
+def vocals(song_id: str, svc: Annotated[Services, Depends(services)]) -> FileResponse:
+    """The original singer without the music, to listen to while editing."""
+    song = get_song(song_id, svc)
+    require_prepared(song)
+    return _stem_mp3(svc, song, svc.files.vocals_wav(song.id), svc.files.vocals_mp3(song.id), "vocals")
 
 
 @router.post("/{song_id}/parodies", status_code=status.HTTP_202_ACCEPTED, response_model=ParodyCreated)

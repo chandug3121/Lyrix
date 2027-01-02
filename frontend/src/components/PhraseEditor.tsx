@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Song } from "../api/types";
 import type { PhraseEdits } from "../hooks/usePhraseEdits";
 import { formatDuration, formatPreciseTime } from "../lib/format";
@@ -9,6 +9,8 @@ interface Props {
   /** The phrase being edited, or null when none is selected yet. */
   index: number | null;
   edits: PhraseEdits;
+  /** Shown beside the strip: the switch for what the player plays. */
+  trackSwitch?: ReactNode;
 }
 
 const EDGES: readonly Edge[] = ["start", "end"];
@@ -18,10 +20,12 @@ const BIG_STEP = 0.5;
 const STATUS_TEXT = { idle: "", saving: "Saving...", saved: "Saved", failed: "" } as const;
 
 /** A zoomed-in strip around one phrase, with a handle on each edge to drag or move with the arrow keys. */
-export function PhraseEditor({ song, index, edits }: Props) {
+export function PhraseEditor({ song, index, edits, trackSwitch }: Props) {
   return (
     <div className="space-y-3">
-      {index != null && song.phrases[index] && <EdgeStrip key={index} song={song} index={index} edits={edits} />}
+      {index != null && song.phrases[index] && (
+        <EdgeStrip key={index} song={song} index={index} edits={edits} trackSwitch={trackSwitch} />
+      )}
 
       {edits.error && (
         <p role="alert" className="flex items-center justify-between gap-3 rounded-lg bg-rose-950/60 px-4 py-3 text-rose-200">
@@ -43,7 +47,7 @@ export function PhraseEditor({ song, index, edits }: Props) {
   );
 }
 
-function EdgeStrip({ song, index, edits }: { song: Song; index: number; edits: PhraseEdits }) {
+function EdgeStrip({ song, index, edits, trackSwitch }: Props & { index: number }) {
   const length = songLength(song);
   const saved = song.phrases[index]!;
   const strip = useRef<HTMLDivElement>(null);
@@ -155,6 +159,7 @@ function EdgeStrip({ song, index, edits }: { song: Song; index: number; edits: P
         <span>{formatPreciseTime(view.start)}</span>
         <span>{formatPreciseTime(view.end)}</span>
       </div>
+      {trackSwitch}
       <p className="text-sm text-slate-400">
         Drag an edge to change when your line starts or ends. With the keyboard, use the arrow keys (hold Shift for bigger steps).
       </p>
