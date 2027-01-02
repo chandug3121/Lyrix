@@ -20,6 +20,9 @@ phrases, aligns the job's ``lyrics`` param and writes ``lines.json``,
 which the guide stage reads. When the song was prepared with word
 timings (``words.json``), timestamps within 0.3 s of a word onset snap to
 it and phrase splits follow the pauses between words.
+
+``plan_song`` gives the same answer for the editor's preview without
+starting a job; the stage goes through it too, so the two can't differ.
 """
 
 from __future__ import annotations
@@ -34,7 +37,7 @@ from ..domain.errors import AlignmentError
 from ..domain.models import StageName
 from ..domain.values import LyricLine, Phrase, Word
 from ..jobs.pipeline import JobContext, Stage
-from .analyse import load_analysis
+from .phrases import load_phrases
 from .separate import INSTRUMENTAL_FILE
 from .wordtiming import Break, best_break, load_words, snap_to_word, word_breaks
 
@@ -47,6 +50,19 @@ _TIMESTAMP = re.compile(r"^\s*\[(\d{1,2}):(\d{1,2}(?:\.\d+)?)\]\s*(.*)$")
 class ParsedLine:
     text: str
     timestamp: float | None
+
+
+@dataclass(frozen=True)
+class PlannedLine:
+    """A timed line plus where it stands in the lyrics as typed.
+
+    Timestamps may be out of order, so the order lines are sung in can
+    differ from the order they were written in.
+    """
+
+    index: int
+    line: LyricLine
+    stamped: bool
 
 
 def parse_lyrics(raw: str) -> list[ParsedLine]:
@@ -117,6 +133,17 @@ class LyricAligner:
         song_length: float,
         words: Sequence[Word] = (),
     ) -> list[LyricLine]:
+        """The timed lines, in the order they are sung."""
+        return [p.line for p in self.plan(raw_lyrics, phrases, song_length, words)]
+
+    def plan(
+        self,
+        raw_lyrics: str,
+        phrases: list[Phrase],
+        song_length: float,
+        words: Sequence[Word] = (),
+    ) -> list[PlannedLine]:
+        """Like ``align``, but each line keeps its place in the lyrics."""
         if song_length <= 0:
             raise AlignmentError("song_length must be positive")
         parsed = parse_lyrics(raw_lyrics)
@@ -168,16 +195,24 @@ class LyricAligner:
 
         return self._finalise(parsed, spans)  # type: ignore[arg-type]
 
-    def _finalise(self, parsed: list[ParsedLine], spans: list[Phrase]) -> list[LyricLine]:
+    def _finalise(self, parsed: list[ParsedLine], spans: list[Phrase]) -> list[PlannedLine]:
         order = sorted(range(len(parsed)), key=lambda k: spans[k].start)
-        out: list[LyricLine] = []
+        out: list[PlannedLine] = []
         for pos, k in enumerate(order):
             start, end = spans[k].start, spans[k].end
             if pos + 1 < len(order):
                 end = min(end, spans[order[pos + 1]].start - self.gap)
             end = max(end, start + self.min_line)
-            out.append(LyricLine(parsed[k].text, round(start, 3), round(end, 3)))
+            line = LyricLine(parsed[k].text, round(start, 3), round(end, 3))
+            out.append(PlannedLine(k, line, parsed[k].timestamp is not None))
         return out
+
+
+def plan_song(
+    song_dir: Path, lyrics: str, song_length: float, words: Sequence[Word], aligner: LyricAligner | None = None
+) -> list[PlannedLine]:
+    """Where each line of ``lyrics`` is sung in a prepared song, in sung order."""
+    return (aligner or LyricAligner()).plan(lyrics, load_phrases(song_dir).phrases, song_length, words)
 
 
 def save_lines(workdir: Path, lines: list[LyricLine]) -> Path:
@@ -205,11 +240,11 @@ class AlignStage(Stage):
 
     def run(self, ctx: JobContext) -> list[LyricLine]:
         report = ctx.reporter(self.name)
-        analysis = load_analysis(ctx.song_dir)
         song_length = ctx.clip(ctx.song_dir / INSTRUMENTAL_FILE).duration
         report(30)
         words = load_words(ctx.song_dir)
-        lines = self.aligner.align(str(ctx.param("lyrics") or ""), analysis.phrases, song_length, words)
+        plan = plan_song(ctx.song_dir, str(ctx.param("lyrics") or ""), song_length, words, self.aligner)
+        lines = [p.line for p in plan]
         ctx.workdir.mkdir(parents=True, exist_ok=True)
         save_lines(ctx.workdir, lines)
         ctx.meta["line_count"] = len(lines)

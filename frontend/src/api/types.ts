@@ -71,6 +71,14 @@ export interface ParodyRequest {
   vocal_gain_db: number;
 }
 
+/** One lyric line in the reply to POST /api/songs/{id}/plan. */
+export interface PlannedLine {
+  text: string;
+  start: number;
+  end: number;
+  stamped: boolean;
+}
+
 export interface ParodyCreated {
   parody_id: string;
   status: JobStatus;

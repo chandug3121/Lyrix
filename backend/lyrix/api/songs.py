@@ -1,5 +1,5 @@
 """``/api/songs``: start song preparation, poll it, get its music
-or its singer, move its phrase boundaries, and start a parody of a prepared song."""
+or its singer, move its phrase boundaries, preview where lyric lines go, and start a parody of a prepared song."""
 
 from __future__ import annotations
 
@@ -10,17 +10,31 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 
+from ..audio import wav_duration
 from ..domain.errors import LyrixError
 from ..domain.models import JobStatus, Song, SourceKind
 from ..domain.values import Phrase
 from ..engines.youtube import is_youtube_url
 from ..jobs.pipeline import JobKind
+from ..stages.align import plan_song
 from ..stages.fetch import ALLOWED_EXTENSIONS, UploadSource, YouTubeSource
 from ..stages.phrases import SongPhrases, load_phrases, reset_phrases, save_phrases
+from ..stages.wordtiming import load_words
 from .deps import Services, services
 from .limits import visitor_key
 from .parodies import download_name, queue_parody
-from .schemas import ParodyCreated, ParodyRequest, PhraseOut, PhrasesOut, PhrasesRequest, SongCreated, SongOut
+from .schemas import (
+    ParodyCreated,
+    ParodyRequest,
+    PhraseOut,
+    PhrasesOut,
+    PhrasesRequest,
+    PlannedLineOut,
+    PlanOut,
+    PlanRequest,
+    SongCreated,
+    SongOut,
+)
 
 log = logging.getLogger(__name__)
 
@@ -185,6 +199,24 @@ def vocals(song_id: str, svc: Annotated[Services, Depends(services)]) -> FileRes
     song = get_song(song_id, svc)
     require_prepared(song)
     return _stem_mp3(svc, song, svc.files.vocals_wav(song.id), svc.files.vocals_mp3(song.id), "vocals")
+
+
+@router.post("/{song_id}/plan", response_model=PlanOut)
+def plan_lines(song_id: str, body: PlanRequest, svc: Annotated[Services, Depends(services)]) -> PlanOut:
+    """Where each line would be sung if a parody were made now. Nothing is
+    queued or stored, so it doesn't count towards the hourly limit."""
+    song = get_song(song_id, svc)
+    folder = _prepared_dir(song, svc)
+    wav = svc.files.instrumental_wav(song.id)  # the render takes the song's length from this file too
+    if not wav.is_file():
+        raise HTTPException(status.HTTP_410_GONE, "This song's files have expired. Please add it again.")
+    plan = plan_song(folder, body.lyrics, wav_duration(wav), load_words(folder))
+    return PlanOut(
+        lines=[
+            PlannedLineOut(text=p.line.text, start=p.line.start, end=p.line.end, stamped=p.stamped)
+            for p in sorted(plan, key=lambda p: p.index)
+        ]
+    )
 
 
 @router.post("/{song_id}/parodies", status_code=status.HTTP_202_ACCEPTED, response_model=ParodyCreated)

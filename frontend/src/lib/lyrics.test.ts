@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkLyrics, fitPhrases, fitSummary, formatStamp, MAX_LYRIC_LINES, parseLyrics, planLines, rowAt, stampRow,
+  applyPlan, checkLyrics, fitPhrases, fitSummary, formatStamp, MAX_LYRIC_LINES, parseLyrics, planLines, rowAt, sameTimings, stampRow,
 } from "./lyrics";
 
 const phrases = [
@@ -93,9 +93,27 @@ describe("planLines / fitSummary", () => {
 
   it("only knows stamped starts once a stamp is used", () => {
     expect(planLines("a\n[00:50] b", phrases)).toEqual([
-      { row: 0, text: "a", start: null, stamped: false },
-      { row: 1, text: "b", start: 50, stamped: true },
+      { row: 0, text: "a", start: null, end: null, stamped: false },
+      { row: 1, text: "b", start: 50, end: null, stamped: true },
     ]);
+  });
+
+  it("puts the server's timings on the lines as typed", () => {
+    const planned = [
+      { text: "a", start: 10, end: 14, stamped: false },
+      { text: "b", start: 49.8, end: 53, stamped: true },
+    ];
+    expect(applyPlan("\na!\n[00:50] b", planned)).toEqual([
+      { row: 1, text: "a!", start: 10, end: 14, stamped: false },
+      { row: 2, text: "b", start: 49.8, end: 53, stamped: true },
+    ]);
+    expect(applyPlan("a", planned)).toBeNull();
+  });
+
+  it("knows which edits leave the timings alone", () => {
+    expect(sameTimings("a\n[00:50] b", "x y\n\n[0:50] z")).toBe(true);
+    expect(sameTimings("a\nb", "a")).toBe(false);
+    expect(sameTimings("[00:50] b", "[00:51] b")).toBe(false);
   });
 
   it("explains how lines meet phrases", () => {

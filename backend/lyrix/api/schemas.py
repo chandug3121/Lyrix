@@ -58,10 +58,8 @@ class SongOut(BaseModel):
     error: str | None
 
 
-class ParodyRequest(BaseModel):
+class PlanRequest(BaseModel):
     lyrics: str
-    pitch_shift: float = 0.0
-    vocal_gain_db: float = 0.0
 
     @field_validator("lyrics")
     @classmethod
@@ -74,6 +72,22 @@ class ParodyRequest(BaseModel):
         if sum(1 for line in v.splitlines() if line.strip()) > MAX_LYRIC_LINES:
             raise ValueError(f"Please use at most {MAX_LYRIC_LINES} lines of lyrics.")
         return v
+
+
+class PlannedLineOut(BaseModel):
+    text: str
+    start: float
+    end: float
+    stamped: bool = Field(description="True when the line starts with a [mm:ss] timestamp.")
+
+
+class PlanOut(BaseModel):
+    lines: list[PlannedLineOut] = Field(description="One per lyric line, in the order they were typed.")
+
+
+class ParodyRequest(PlanRequest):
+    pitch_shift: float = 0.0
+    vocal_gain_db: float = 0.0
 
     @field_validator("pitch_shift")
     @classmethod

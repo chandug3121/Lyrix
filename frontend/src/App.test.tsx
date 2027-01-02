@@ -12,6 +12,13 @@ afterEach(() => {
 
 const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS); });
 
+/** POST /plan: line k at k seconds. */
+function planReply(init?: RequestInit): Response {
+  const { lyrics } = JSON.parse(init!.body as string) as { lyrics: string };
+  const lines = lyrics.trim().split("\n").map((text, k) => ({ text, start: k, end: k + 0.5, stamped: false }));
+  return jsonResponse({ lines });
+}
+
 describe("App", () => {
   it("goes from upload to preparation progress to the phrase view", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -105,6 +112,7 @@ describe("App: lyrics to parody", () => {
     let p = 0;
     return mockFetch((url, init) => {
       if (url === "/api/songs/abc123") return jsonResponse(doneSong());
+      if (url === "/api/songs/abc123/plan") return planReply(init);
       if (url === "/api/songs/abc123/parodies" && init?.method === "POST") {
         return jsonResponse({ parody_id: "p1", status: "queued", queue_position: 0 }, 202);
       }
@@ -124,11 +132,12 @@ describe("App: lyrics to parody", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
     await user.type(await screen.findByLabelText("New lyrics"), "ఒకటి{enter}రెండు{enter}మూడు");
+    expect(await screen.findByText("0:02.00 to 0:02.50")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Make my parody" }));
 
     expect(await screen.findByRole("heading", { name: "Making your parody..." })).toBeInTheDocument();
     expect(window.location.search).toBe("?song=abc123&parody=p1");
-    const post = fetch.mock.calls.find((c) => c[1]?.method === "POST")!;
+    const post = fetch.mock.calls.find((c) => c[0] === "/api/songs/abc123/parodies")!;
     expect(JSON.parse(post[1]!.body as string)).toEqual({ lyrics: "ఒకటి\nరెండు\nమూడు", pitch_shift: 0, vocal_gain_db: 0 });
 
     await tick();
@@ -145,6 +154,7 @@ describe("App: lyrics to parody", () => {
     window.history.replaceState(null, "", "/?song=abc123");
     const calls: string[] = [];
     mockFetch((url, init) => {
+      if (url === "/api/songs/abc123/plan") return planReply(init);
       if (init?.method) calls.push(`${init.method} ${url}`);
       if (init?.method === "PUT") {
         const { phrases } = JSON.parse(init.body as string) as { phrases: object[] };
