@@ -1,8 +1,10 @@
 // Client-side reading of parody lyrics. Mirrors backend/lyrix/stages/align.py
 // (`parse_lyrics`, `fit_phrases`) and the limits in api/schemas.py, so the
-// editor can show problems and line timings before anything is sent.
+// editor can show problems and line timings before anything is sent. The
+// server's own plan (POST /api/songs/{id}/plan) replaces these timings when it
+// answers; it also knows the pauses between the singer's words.
 
-import type { Phrase } from "../api/types";
+import type { Phrase, PlannedLine } from "../api/types";
 
 export const MAX_LYRICS_CHARS = 5000;
 export const MAX_LYRIC_LINES = 200;
@@ -106,14 +108,16 @@ export function fitPhrases(count: number, phrases: readonly Phrase[]): { start: 
 export interface LinePlan {
   row: number;
   text: string;
-  /** Where the line will start, or null when the server decides (mixed stamped and unstamped lines). */
+  /** Where the line will start, or null when only the server can tell (mixed stamped and unstamped lines). */
   start: number | null;
+  /** Where it will end; only known from the server's plan. */
+  end: number | null;
   stamped: boolean;
 }
 
 /**
- * Where each line will be sung. With no stamps this is exact (same rule as the
- * server); with stamps, only stamped lines have a known start.
+ * The browser's own guess at where each line will be sung, for when the server
+ * hasn't answered. With stamps, only stamped lines have a known start.
  */
 export function planLines(raw: string, phrases: readonly Phrase[]): LinePlan[] {
   const rows = parseLyrics(raw);
@@ -123,8 +127,26 @@ export function planLines(raw: string, phrases: readonly Phrase[]): LinePlan[] {
     row: r.row,
     text: r.text,
     start: r.timestamp ?? fitted[i]?.start ?? null,
+    end: null,
     stamped: r.timestamp != null,
   }));
+}
+
+/** The server's timings with the words as typed now (null if they are for other lines). */
+export function applyPlan(raw: string, planned: readonly PlannedLine[]): LinePlan[] | null {
+  const rows = parseLyrics(raw);
+  if (rows.length !== planned.length) return null;
+  return rows.map(({ row, text }, i) => {
+    const { start, end, stamped } = planned[i]!;
+    return { row, text, start, end, stamped };
+  });
+}
+
+/** True when two drafts get the same timings: as many lines, with the same stamps. Only words differ. */
+export function sameTimings(a: string, b: string): boolean {
+  const stamps = (raw: string) => parseLyrics(raw).map((r) => r.timestamp);
+  const [x, y] = [stamps(a), stamps(b)];
+  return x.length === y.length && x.every((t, i) => t === y[i]);
 }
 
 /** One sentence about how the lines will be matched to the singer's phrases. */
@@ -134,8 +156,8 @@ export function fitSummary(raw: string, phraseCount: number): string | null {
   const untimed = rows.filter((r) => r.timestamp == null).length;
   if (untimed < rows.length) {
     return untimed === 0
-      ? "Every line has a timestamp, so each one starts exactly there."
-      : "Lines with a timestamp start exactly there; the others share the phrases around them.";
+      ? "Every line has a timestamp, so each one starts there."
+      : "Lines with a timestamp start there; the others share the phrases around them.";
   }
   if (phraseCount === 0) return "No sung phrases were found, so the lines are spread evenly over the song. Timestamps give better results.";
   if (rows.length === phraseCount) return "One line for each phrase. Nice.";

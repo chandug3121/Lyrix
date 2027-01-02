@@ -8,6 +8,7 @@ import { PreparationProgress } from "./components/PreparationProgress";
 import { RenderProgress } from "./components/RenderProgress";
 import { SongInput } from "./components/SongInput";
 import { TakedownPage } from "./components/TakedownPage";
+import { useLinePlan } from "./hooks/useLinePlan";
 import { useLyricsDraft } from "./hooks/useLyricsDraft";
 import { usePhraseEdits, type PhraseEdits } from "./hooks/usePhraseEdits";
 import { useParody } from "./hooks/useParody";
@@ -34,6 +35,8 @@ function SongWorkspace({ song, edits, onStartOver, onParody }: {
 }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [draft, setDraft] = useLyricsDraft(song.song_id);
+  // the server plans with its own copy of the phrases, so wait until edits are saved
+  const serverPlan = useLinePlan(song, draft.lyrics, edits.status === "idle" || edits.status === "saved");
 
   const submit = async (request: ParodyRequest) => {
     await edits.flush(); // the render reads the phrases from the server
@@ -57,6 +60,7 @@ function SongWorkspace({ song, edits, onStartOver, onParody }: {
         onChange={setDraft}
         onSubmit={submit}
         currentTime={() => audio.current?.currentTime ?? null}
+        serverPlan={serverPlan}
       />
     </div>
   );

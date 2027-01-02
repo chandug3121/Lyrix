@@ -4,17 +4,28 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import type { ParodyRequest } from "../api/types";
+import type { ServerPlan } from "../hooks/useLinePlan";
 import { EMPTY_DRAFT } from "../hooks/useLyricsDraft";
 import { doneSong } from "../test/fixtures";
 import { LyricsEditor } from "./LyricsEditor";
 
-function Harness({ onSubmit = vi.fn(async () => {}), currentTime, initial = EMPTY_DRAFT }: {
+function Harness({ onSubmit = vi.fn(async () => {}), currentTime, initial = EMPTY_DRAFT, serverPlan }: {
   onSubmit?: (r: ParodyRequest) => Promise<void>;
   currentTime?: () => number | null;
   initial?: ParodyRequest;
+  serverPlan?: ServerPlan;
 }) {
   const [draft, setDraft] = useState(initial);
-  return <LyricsEditor song={doneSong()} draft={draft} onChange={setDraft} onSubmit={onSubmit} currentTime={currentTime} />;
+  return (
+    <LyricsEditor
+      song={doneSong()}
+      draft={draft}
+      onChange={setDraft}
+      onSubmit={onSubmit}
+      currentTime={currentTime}
+      serverPlan={serverPlan}
+    />
+  );
 }
 
 const box = () => screen.getByLabelText("New lyrics") as HTMLTextAreaElement;
@@ -40,6 +51,30 @@ describe("LyricsEditor", () => {
     const rows = within(screen.getByRole("list", { name: "Line timings" })).getAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual(["a0:10", "b1:02"]);
     expect(screen.getByText(/2 lines for 3 phrases/)).toBeInTheDocument();
+    expect(screen.getByText("These times are approximate.")).toBeInTheDocument();
+  });
+
+  it("shows the server's exact times when it has them", () => {
+    const lines = [
+      { text: "a", start: 10, end: 14.35, stamped: false },
+      { text: "b", start: 62.31, end: 70.25, stamped: true },
+    ];
+    render(<Harness initial={{ ...EMPTY_DRAFT, lyrics: "a\n[01:02.5] b" }} serverPlan={{ lines, problem: null }} />);
+    const rows = within(screen.getByRole("list", { name: "Line timings" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual(["a0:10.00 to 0:14.35", "b1:02.31 to 1:10.25 (stamped)"]);
+    expect(screen.getByText("This is exactly where each line will be sung.")).toBeInTheDocument();
+  });
+
+  it("warns about lyrics the server can't place, and doesn't send them", async () => {
+    const onSubmit = vi.fn(async () => {});
+    const problem = "Some timestamps are too close together for the lines between them.";
+    render(
+      <Harness onSubmit={onSubmit} initial={{ ...EMPTY_DRAFT, lyrics: "a" }} serverPlan={{ lines: null, problem }} />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(problem);
+    await userEvent.click(screen.getByRole("button", { name: "Make my parody" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(problem);
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("checks the lyrics before sending", async () => {

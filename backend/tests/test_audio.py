@@ -141,3 +141,29 @@ def test_real_ffmpeg_mp3_and_garbage(tmp_path):
     junk.write_bytes(b"not audio at all" * 10)
     with pytest.raises(AudioError):
         AudioClip.load(junk)
+
+
+@pytest.mark.parametrize("piped", [True, False])
+def test_wav_duration_reads_the_header(tmp_path, piped):
+    path = tmp_path / "a.wav"
+    path.write_bytes(wav_bytes(np.zeros((12345, 2)), sr=8000, piped=piped))
+    assert audio.wav_duration(path) == 12345 / 8000
+
+
+@needs_ffmpeg
+def test_wav_duration_matches_the_decoded_clip(tmp_path):
+    path = AudioClip(np.zeros((44101, 2)), 44100).save(tmp_path / "a.wav")
+    assert audio.wav_duration(path) == AudioClip.load(path).duration
+
+
+@pytest.mark.parametrize("content", [b"", b"RIFFwav", b"RIFF\0\0\0\0WAVE", b"RIFF\0\0\0\0WAVEdata\4\0\0\0abcd"])
+def test_wav_duration_of_a_broken_file_is_an_audio_error(tmp_path, content):
+    path = tmp_path / "a.wav"
+    path.write_bytes(content)
+    with pytest.raises(AudioError):
+        audio.wav_duration(path)
+
+
+def test_wav_duration_of_a_missing_file_is_an_audio_error(tmp_path):
+    with pytest.raises(AudioError):
+        audio.wav_duration(tmp_path / "nope.wav")

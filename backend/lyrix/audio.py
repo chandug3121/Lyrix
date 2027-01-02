@@ -99,6 +99,31 @@ def _parse_wav(raw: bytes) -> tuple[int, np.ndarray]:
     raise AudioError("WAV stream has no data chunk")
 
 
+def wav_duration(path: str | Path) -> float:
+    """Seconds of audio in a WAV file, from its header (nothing is decoded)."""
+    path = Path(path)
+    try:
+        total = path.stat().st_size
+        with path.open("rb") as f:
+            head = f.read(12)
+            if len(head) < 12 or head[:4] != b"RIFF" or head[8:] != b"WAVE":
+                raise AudioError(f"{path} is not a WAV file")
+            sr = frame_bytes = 0
+            while len(chunk := f.read(8)) == 8:
+                size, body = int.from_bytes(chunk[4:], "little"), f.tell()
+                if chunk[:4] == b"fmt ":
+                    fmt = f.read(16)
+                    sr, frame_bytes = int.from_bytes(fmt[4:8], "little"), int.from_bytes(fmt[12:14], "little")
+                elif chunk[:4] == b"data":
+                    if not sr or not frame_bytes:
+                        break
+                    return min(size, total - body) // frame_bytes / sr  # size is 0xFFFFFFFF in a piped WAV
+                f.seek(body + size + (size & 1))
+    except OSError as exc:
+        raise AudioError(f"could not read {path}: {exc}") from exc
+    raise AudioError(f"{path} has no readable audio chunk")
+
+
 def load_audio(
     path: str | Path,
     sr: int = SAMPLE_RATE,

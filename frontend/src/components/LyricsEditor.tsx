@@ -1,8 +1,9 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { userMessage } from "../api/client";
 import type { ParodyRequest, Song } from "../api/types";
-import { formatTime } from "../lib/format";
-import { checkLyrics, fitSummary, MAX_LYRICS_CHARS, planLines, rowAt, stampRow } from "../lib/lyrics";
+import { NO_PLAN, type ServerPlan } from "../hooks/useLinePlan";
+import { formatPreciseTime, formatTime } from "../lib/format";
+import { applyPlan, checkLyrics, fitSummary, MAX_LYRICS_CHARS, planLines, rowAt, stampRow } from "../lib/lyrics";
 
 export type LyricsDraft = ParodyRequest;
 
@@ -14,9 +15,11 @@ interface Props {
   onSubmit: (request: ParodyRequest) => Promise<void>;
   /** The music player's position in seconds, for the "stamp this line" button. */
   currentTime?: () => number | null;
+  /** The server's answer for this draft; without one the timings are the browser's guess. */
+  serverPlan?: ServerPlan;
 }
 
-export function LyricsEditor({ song, draft, onChange, onSubmit, currentTime }: Props) {
+export function LyricsEditor({ song, draft, onChange, onSubmit, currentTime, serverPlan = NO_PLAN }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -24,7 +27,8 @@ export function LyricsEditor({ song, draft, onChange, onSubmit, currentTime }: P
 
   const phraseCount = song.phrases.length;
   const summary = fitSummary(draft.lyrics, phraseCount);
-  const plan = planLines(draft.lyrics, song.phrases);
+  const exact = serverPlan.lines && applyPlan(draft.lyrics, serverPlan.lines);
+  const plan = exact ?? planLines(draft.lyrics, song.phrases);
   const update = (patch: Partial<LyricsDraft>) => {
     setError(null);
     onChange({ ...draft, ...patch });
@@ -42,7 +46,7 @@ export function LyricsEditor({ song, draft, onChange, onSubmit, currentTime }: P
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
-    const problem = checkLyrics(draft.lyrics, song.duration);
+    const problem = checkLyrics(draft.lyrics, song.duration) ?? serverPlan.problem;
     if (problem) return setError(problem);
     setError(null);
     setBusy(true);
@@ -95,18 +99,28 @@ export function LyricsEditor({ song, draft, onChange, onSubmit, currentTime }: P
       </div>
 
       {summary && (
-        <p role="status" className="text-sm text-slate-300">{summary}</p>
+        <p role="status" className={`text-sm ${serverPlan.problem ? "text-amber-300" : "text-slate-300"}`}>
+          {serverPlan.problem ?? summary}
+        </p>
       )}
 
       {plan.length > 0 && (
         <details className="rounded-lg bg-slate-900 px-4 py-2 text-sm">
           <summary className="cursor-pointer text-slate-300">Where each line goes</summary>
+          <p className="mt-2 text-slate-400">
+            {exact ? "This is exactly where each line will be sung." : "These times are approximate."}
+          </p>
           <ol aria-label="Line timings" className="mt-2 space-y-1">
             {plan.map((line) => (
               <li key={line.row} className="flex justify-between gap-4">
                 <span className="truncate" lang="te">{line.text}</span>
                 <span className="shrink-0 tabular-nums text-slate-400">
-                  {line.start == null ? "automatic" : `${formatTime(line.start)}${line.stamped ? " (stamped)" : ""}`}
+                  {line.start == null
+                    ? "automatic"
+                    : line.end == null
+                      ? formatTime(line.start)
+                      : `${formatPreciseTime(line.start)} to ${formatPreciseTime(line.end)}`}
+                  {line.stamped && " (stamped)"}
                 </span>
               </li>
             ))}

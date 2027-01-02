@@ -73,3 +73,15 @@ def test_errors():
         al.align("[05:00] too late", PHRASES, 40)
     with pytest.raises(AlignmentError):
         al.align("x", PHRASES, 0)
+
+
+def test_plan_keeps_each_lines_place_in_the_lyrics():
+    al = LyricAligner()
+    lyrics = "[00:25] typed first\n[00:10] typed second\nlast"
+    plan = al.plan(lyrics, PHRASES, 40)
+    assert [(p.index, p.line.text, p.stamped) for p in plan] == [
+        (1, "typed second", True),
+        (2, "last", False),
+        (0, "typed first", True),
+    ]
+    assert [p.line for p in plan] == al.align(lyrics, PHRASES, 40)
